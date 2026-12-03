@@ -89,20 +89,24 @@
     if ($Fichiers.Count -eq 0) {
         Write-Host '  No scan to send yet: open the auction house in game, wait for "scan done", /reload, then run this again.'
     }
+    # Jamais le nom du compte Blizzard (le dossier WTF\Account\...) : ni affiché, ni envoyé. Seulement le pseudo choisi.
+    $Merci = if ([string]$Reglages.nom) { "Thanks, $($Reglages.nom)!" } else { 'Thanks!' }
+    $Numero = 0
     foreach ($Fichier in $Fichiers) {
+        $Numero++
+        $Lequel = if ($Fichiers.Count -gt 1) { " (file $Numero of $($Fichiers.Count))" } else { '' }
         try {
             $Reponse = Invoke-RestMethod -Method Post -Uri "$Adresse/api/scans/envoi" -ContentType 'text/plain; charset=utf-8' `
                 -Body ([IO.File]::ReadAllBytes($Fichier.FullName)) `
                 -Headers @{ 'X-FG-Cle' = $Reglages.cle; 'X-FG-Pseudo' = [uri]::EscapeDataString([string]$Reglages.nom) }
-            $Compte = $Fichier.Directory.Parent.Name
             if ($Reponse.acceptes -gt 0) {
-                Write-Host "  Scans sent ($Compte): $($Reponse.acceptes) new, $($Reponse.deja) already received. Thanks!" -ForegroundColor Green
+                Write-Host "  Scans sent$($Lequel): $($Reponse.acceptes) new, $($Reponse.deja) already received. $Merci" -ForegroundColor Green
             } else {
-                Write-Host "  Scans ($Compte): nothing new ($($Reponse.deja) already received)."
+                Write-Host "  Scans$($Lequel): nothing new ($($Reponse.deja) already received)."
             }
             if ($Reponse.refuses.Count -gt 0) { Write-Host "  Rejected: $($Reponse.refuses -join ', ')" -ForegroundColor DarkYellow }
         } catch {
-            Write-Host "  Could not send $($Fichier.FullName): $($_.Exception.Message)" -ForegroundColor DarkYellow
+            Write-Host "  Could not send the scans$($Lequel): $($_.Exception.Message)" -ForegroundColor DarkYellow
         }
     }
     Write-Host ''
