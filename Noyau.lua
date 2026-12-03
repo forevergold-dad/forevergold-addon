@@ -1,7 +1,7 @@
 -- Forever Gold : le noyau (événements, marché du perso, commande /fg, textes).
 local ADDON, ns = ...
 
-ns.VERSION = "0.2.0"
+ns.VERSION = "0.2.1"
 ns.SITE = "forevergold.dad"
 
 local FR = GetLocale() == "frFR"
@@ -34,6 +34,8 @@ ns.T = FR and {
   p_reload = "Fais /reload pour l'enregistrer. Merci !",
   p_partiel = "Scan interrompu (%s / %s annonces)",
   p_rien = "Pas de réponse du serveur",
+  p_refuse = "Le jeu a refusé le scan",
+  p_refuse_bas = "Sa limite vaut peut-être pour tout le compte. Nouvel essai à %s.",
   p_refait = "Nouvel essai à la prochaine ouverture.",
 } or {
   nom = "Forever Gold",
@@ -64,6 +66,8 @@ ns.T = FR and {
   p_reload = "Type /reload to save it. Thanks!",
   p_partiel = "Scan interrupted (%s / %s auctions)",
   p_rien = "No answer from the server",
+  p_refuse = "The game refused the scan",
+  p_refuse_bas = "Its limit may cover your whole account. Trying again at %s.",
   p_refait = "Trying again next time you open the AH.",
 }
 
@@ -137,6 +141,8 @@ ns.sur("ADDON_LOADED", function(nom)
   db.version = 1
   db.scans = db.scans or {}
   db.marches = db.marches or {}      -- les marchés où l'on a joué : l'appli n'apporte que leurs prix
+  db.scansPar = db.scansPar or {}    -- heure du dernier scan complet, par hôtel des ventes (« serveur/faction »)
+  db.dernierScan = nil               -- avant la 0.2.1 : une seule attente pour tout le compte
   ns.db = db
 end)
 

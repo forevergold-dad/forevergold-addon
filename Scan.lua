@@ -7,7 +7,7 @@
 -- déconnexion. Rien n'est jamais posté, acheté ni annulé ; les noms des vendeurs ne sont pas lus.
 local ADDON, ns = ...
 
-local ATTENTE = 15 * 60          -- secondes entre deux scans complets (limite du serveur)
+local ATTENTE = 15 * 60          -- secondes entre deux scans complets du même hôtel des ventes (limite du serveur)
 local REPONSE_MAX = 90           -- secondes pour que le serveur envoie la liste, sinon on abandonne
 local BUDGET_OUVERT = 6          -- ms de lecture par image, hôtel des ventes ouvert (le joueur s'en sert)
 local BUDGET_FERME = 25          -- ... et fermé : finir avant que la liste ne disparaisse
@@ -26,6 +26,15 @@ end
 
 -- De quoi retrouver le marché après coup si le jeu n'a pas su le dire (C_GameRules absent, par exemple) : le numéro
 -- du serveur tiré de l'identifiant du perso (« Player-6926-… »), la région et les règles lues. Rien de personnel.
+-- L'hôtel des ventes où l'on est : numéro du serveur (identifiant du perso) et faction ou neutre. L'attente de 15 min
+-- est comptée par hôtel des ventes, pas pour tout le compte : on peut scanner un autre royaume tout de suite (si le
+-- serveur, lui, refuse parce que sa limite vaut pour le compte, le panneau le dit et on réessaie 15 min plus tard).
+local function hotel()
+  local serveur = (UnitGUID("player") or ""):match("^Player%-(%d+)%-") or "?"
+  local marche = ns.marche() or ""
+  return serveur .. "/" .. (marche:find("/neutral$") and "neutral" or (UnitFactionGroup("player") or "?"):lower())
+end
+
 local function diagnostic()
   local guid = UnitGUID("player") or ""
   return tonumber(guid:match("^Player%-(%d+)%-")), ns.region(), ns.regles()
@@ -66,7 +75,7 @@ local function finir(partiel)
     while #db.scans > SCANS_GARDES do table.remove(db.scans, 1) end
   end
   if partiel then
-    db.dernierScan = nil      -- on n'a pas eu un scan entier : il sera retenté à la prochaine ouverture
+    db.scansPar[scan.hotel] = nil      -- on n'a pas eu un scan entier : il sera retenté à la prochaine ouverture
     ns.dire(ns.T.scan_partiel:format(scan.lues, scan.total))
   else
     ns.dire(ns.T.scan_fini:format(objets, scan.lues, ns.SITE))
@@ -120,22 +129,26 @@ end)
 
 local function tenter()
   if scan.etat ~= "repos" or not C_AuctionHouse or not C_AuctionHouse.ReplicateItems then return end
-  local reste = (ns.db.dernierScan or 0) + ATTENTE - GetServerTime()
+  local cle = hotel()
+  local reste = (ns.db.scansPar[cle] or 0) + ATTENTE - GetServerTime()
   if reste > 0 then
     return ns.panneau({texte = ns.T.p_attente:format(math.ceil(reste / 60)), bas = ns.resumeDernier()})
   end
   local ok = pcall(C_AuctionHouse.ReplicateItems)
   if not ok then return end
-  ns.db.dernierScan = GetServerTime()
+  ns.db.scansPar[cle] = GetServerTime()
+  scan.hotel = cle
   scan.etat, scan.demande, scan.marche = "attente", GetTime(), ns.marche()
   scan.serveur, scan.region, scan.regles = diagnostic()
   scan.faction = (UnitFactionGroup("player") or ""):lower()
   ns.panneau({texte = ns.T.p_demande, valeur = 0, bas = ns.T.p_demande_bas})
   C_Timer.After(REPONSE_MAX, function()
     if scan.etat == "attente" and GetTime() - scan.demande >= REPONSE_MAX - 1 then
+      -- Le serveur n'a pas envoyé la liste : sa propre limite (peut-être pour tout le compte) refuse le scan. On
+      -- garde l'attente de 15 min sur cet hôtel des ventes plutôt que de redemander à chaque ouverture.
       scan.etat = "repos"
-      ns.db.dernierScan = nil
-      ns.panneau({texte = ns.T.p_rien, couleur = "erreur", bas = ns.T.p_refait})
+      ns.panneau({texte = ns.T.p_refuse, couleur = "attention",
+                  bas = ns.T.p_refuse_bas:format(date("%H:%M", (ns.db.scansPar[scan.hotel] or GetServerTime()) + ATTENTE))})
     end
   end)
 end
