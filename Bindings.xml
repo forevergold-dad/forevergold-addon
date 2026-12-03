@@ -1,0 +1,4 @@
+<Bindings>
+  <Binding name="FOREVERGOLD_POSTER" header="FOREVERGOLD" category="ADDONS">ForeverGold_Poster()</Binding>
+  <Binding name="FOREVERGOLD_PASSER" category="ADDONS">ForeverGold_Passer()</Binding>
+</Bindings>

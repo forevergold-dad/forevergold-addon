@@ -1,13 +1,13 @@
 -- Forever Gold : le noyau (événements, marché du perso, commande /fg, textes).
 local ADDON, ns = ...
 
-ns.VERSION = "0.3.1"
+ns.VERSION = "0.4.0"
 ns.SITE = "forevergold.dad"
 
 local FR = GetLocale() == "frFR"
 ns.T = FR and {
   nom = "Forever Gold",
-  aide = "/fg : état du scan et des prix  ·  /fg farm : où farmer à ton niveau",
+  aide = "/fg : état du scan et des prix  ·  /fg vente on|off : mise en vente aidée à l'HV  ·  /fg marge N",
   marche = "Marché",
   inconnu = "inconnu",
   dernier_scan = "Dernier scan",
@@ -40,7 +40,7 @@ ns.T = FR and {
   p_refait = "Nouvel essai à la prochaine ouverture.",
 } or {
   nom = "Forever Gold",
-  aide = "/fg: scan and price status  ·  /fg farm: where to farm at your level",
+  aide = "/fg: scan and price status  ·  /fg vente on|off: AH selling helper  ·  /fg marge N",
   marche = "Market",
   inconnu = "unknown",
   dernier_scan = "Last scan",
@@ -159,6 +159,7 @@ SLASH_FOREVERGOLD2 = "/forevergold"
 SlashCmdList.FOREVERGOLD = function(texte)
   texte = strtrim((texte or ""):lower())
   if texte == "farm" and ns.farm then return ns.farm() end
+  if (texte:match("^vente") or texte:match("^marge")) and ns.commandeVente then return ns.commandeVente(texte) end
   local cle = ns.marche()
   ns.dire(ns.T.aide)
   ns.dire(ns.T.marche .. " : " .. ns.nomMarche(cle))
