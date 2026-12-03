@@ -13,6 +13,9 @@ RP-PvP realms, which other tools barely cover.
 - For each item it keeps: lowest unit buyout, a typical price (the cheapest 20% of copies on sale), quantity listed
   and number of auctions. Plus the market it came from: region (EU/US), realm type (Normal, PvP, RP, RP-PvP),
   faction or neutral AH, and the realm's server number from the game.
+- When you open a vendor, it notes what the vendor sells for gold: item, price, stack size and limited stock. Forever's
+  vendors don't always match the game files, so this keeps vendor prices on the site true to the game. Only the
+  vendor's NPC number is kept, nothing about you.
 - A small panel next to the AH window shows the scan progress.
 - Item tooltips show the AH price for your market (with how fast it sells) and the vendor price.
 
