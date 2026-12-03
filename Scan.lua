@@ -8,7 +8,8 @@
 local ADDON, ns = ...
 
 local ATTENTE = 15 * 60          -- secondes entre deux scans complets du même hôtel des ventes (limite du serveur)
-local REPONSE_MAX = 90           -- secondes pour que le serveur envoie la liste, sinon on abandonne
+local REPONSE_MAX = 45           -- secondes pour que le serveur envoie la liste, sinon il a refusé (les scans réussis
+                                 -- ont tous répondu bien avant)
 -- Le serveur envoie la liste par morceaux (le premier a fait 11 264 lignes en jeu) : en 0.2.2 la lecture partait au
 -- premier morceau et s'arrêtait là. Une liste trouvée sans événement n'est prise que si sa taille n'a plus bougé depuis
 -- STABLE secondes ; pendant la lecture, la taille est suivie (elle peut encore grandir) ; et le scan n'est terminé que
@@ -32,13 +33,11 @@ end
 
 -- De quoi retrouver le marché après coup si le jeu n'a pas su le dire (C_GameRules absent, par exemple) : le numéro
 -- du serveur tiré de l'identifiant du perso (« Player-6926-… »), la région et les règles lues. Rien de personnel.
--- L'hôtel des ventes où l'on est : numéro du serveur (identifiant du perso) et faction ou neutre. L'attente de 15 min
--- est comptée par hôtel des ventes, pas pour tout le compte : on peut scanner un autre royaume tout de suite (si le
--- serveur, lui, refuse parce que sa limite vaut pour le compte, le panneau le dit et on réessaie 15 min plus tard).
+-- Le royaume où l'on est (numéro du serveur, tiré de l'identifiant du perso). L'attente de 15 min est comptée par
+-- royaume, toutes factions confondues : c'est ce que fait le serveur (03/12/2026 : un scan Horde puis Alliance sur le
+-- même royaume est refusé ; un autre royaume 9 min après passe).
 local function hotel()
-  local serveur = (UnitGUID("player") or ""):match("^Player%-(%d+)%-") or "?"
-  local marche = ns.marche() or ""
-  return serveur .. "/" .. (marche:find("/neutral$") and "neutral" or (UnitFactionGroup("player") or "?"):lower())
+  return (UnitGUID("player") or ""):match("^Player%-(%d+)%-") or "?"
 end
 
 local function diagnostic()

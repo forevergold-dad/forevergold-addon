@@ -1,7 +1,7 @@
 -- Forever Gold : le noyau (événements, marché du perso, commande /fg, textes).
 local ADDON, ns = ...
 
-ns.VERSION = "0.2.3"
+ns.VERSION = "0.2.4"
 ns.SITE = "forevergold.dad"
 
 local FR = GetLocale() == "frFR"
@@ -22,7 +22,7 @@ ns.T = FR and {
   scan_rien = "le serveur n'a pas répondu au scan : il sera retenté à la prochaine ouverture.",
   marche_inconnu = "marché non reconnu : le scan est quand même gardé.",
   hv = "HV", marchand = "Marchand", vente = {[1] = "se vend rarement", [2] = "se vend lentement", [3] = "se vend bien"},
-  p_attente = "Prochain scan dans %d min",
+  p_attente = "Prochain scan sur ce royaume dans %d min",
   p_jamais = "Aucun scan pour l'instant",
   p_dernier = "Dernier scan à %s · %s objets",
   p_demande = "Demande de toutes les annonces au serveur…",
@@ -35,7 +35,7 @@ ns.T = FR and {
   p_partiel = "Scan interrompu (%s / %s annonces)",
   p_rien = "Pas de réponse du serveur",
   p_refuse = "Le jeu a refusé le scan",
-  p_refuse_bas = "Sa limite vaut peut-être pour tout le compte. Nouvel essai à %s.",
+  p_refuse_bas = "Le jeu ne permet qu'un scan par royaume toutes les 15 min (Horde et Alliance comprises). Nouvel essai à %s.",
   p_refait = "Nouvel essai à la prochaine ouverture.",
 } or {
   nom = "Forever Gold",
@@ -54,7 +54,7 @@ ns.T = FR and {
   scan_rien = "the server did not answer the scan: it will be tried again next time.",
   marche_inconnu = "market not recognised: the scan is kept anyway.",
   hv = "AH", marchand = "Vendor", vente = {[1] = "rarely sells", [2] = "sells slowly", [3] = "sells well"},
-  p_attente = "Next scan in %d min",
+  p_attente = "Next scan on this realm in %d min",
   p_jamais = "No scan yet",
   p_dernier = "Last scan at %s · %s items",
   p_demande = "Asking the server for every auction…",
@@ -67,7 +67,7 @@ ns.T = FR and {
   p_partiel = "Scan interrupted (%s / %s auctions)",
   p_rien = "No answer from the server",
   p_refuse = "The game refused the scan",
-  p_refuse_bas = "Its limit may cover your whole account. Trying again at %s.",
+  p_refuse_bas = "The game allows one scan per realm every 15 min (Horde and Alliance together). Trying again at %s.",
   p_refait = "Trying again next time you open the AH.",
 }
 
