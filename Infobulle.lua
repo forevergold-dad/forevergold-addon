@@ -18,7 +18,9 @@ function ns.lignesPrix(id, nombre)
     local vente = ns.T.vente[vitesse or 0]
     lignes[#lignes + 1] = {ns.T.hv .. (vente and (" " .. VITESSES[vitesse] .. vente .. "|r") or ""), texte}
   end
-  local marchand = select(11, GetItemInfo(id))
+  -- Le client Forever n'a plus GetItemInfo en global (rangé dans C_Item, comme le WoW moderne) : erreur en jeu le 03/12/2026.
+  local infos = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+  local marchand = infos and select(11, infos(id))
   if marchand and marchand > 0 then
     lignes[#lignes + 1] = {ns.T.marchand, argent(marchand * nombre)}
   end
