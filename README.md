@@ -17,7 +17,8 @@ RP-PvP realms, which other tools barely cover.
   vendors don't always match the game files, so this keeps vendor prices on the site true to the game. Only the
   vendor's NPC number is kept, nothing about you.
 - A small panel next to the AH window shows the scan progress.
-- Item tooltips show the AH price for your market (with how fast it sells) and the vendor price.
+- Item tooltips show the AH price for your market: from your own latest scan when you have one (less than 3 days old),
+  otherwise from forevergold.dad, with how fast it sells and the vendor price.
 
 ## What it never does
 

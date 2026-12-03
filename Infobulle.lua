@@ -9,14 +9,25 @@ end
 
 local VITESSES = {[1] = "|cffff7f50", [2] = "|cffffd27a", [3] = "|cff7fe07f"}
 
+local function depuis(t)
+  local s = math.max(0, GetServerTime() - (t or 0))
+  if s < 3600 then return math.max(1, math.floor(s / 60)) .. " min" end
+  if s < 86400 then return math.floor(s / 3600) .. " h" end
+  return math.floor(s / 86400) .. " j"
+end
+
 function ns.lignesPrix(id, nombre)
   nombre = (nombre and nombre > 1) and nombre or 1
   local lignes = {}
-  local valeur, vitesse = ns.prix(id)
+  local valeur, vitesse, source, quand, mini = ns.prix(id)
   if valeur and valeur > 0 then
     local texte = argent(valeur * nombre) .. (nombre > 1 and ("  (" .. argent(valeur) .. ")") or "")
     local vente = ns.T.vente[vitesse or 0]
     lignes[#lignes + 1] = {ns.T.hv .. (vente and (" " .. VITESSES[vitesse] .. vente .. "|r") or ""), texte}
+    -- D'où vient ce prix : le dernier scan du joueur (et le moins cher vu), ou le site.
+    local origine = source == "scan" and ns.T.src_scan:format(depuis(quand)) or ns.T.src_site
+    if source == "scan" and mini and mini < valeur then origine = origine .. " · " .. ns.T.le_moins_cher:format(argent(mini)) end
+    lignes[#lignes + 1] = {"|cff999999" .. origine .. "|r"}
   end
   -- Le client Forever n'a plus GetItemInfo en global (rangé dans C_Item, comme le WoW moderne) : erreur en jeu le 03/12/2026.
   local infos = (C_Item and C_Item.GetItemInfo) or GetItemInfo
@@ -33,7 +44,8 @@ local function ajouter(infobulle, id, nombre)
   local lignes = ns.lignesPrix(id, nombre)
   if #lignes == 0 then return end
   for _, l in ipairs(lignes) do
-    infobulle:AddDoubleLine("|cffe6b85c" .. l[1] .. "|r", l[2], 1, 1, 1, 1, 1, 1)
+    if l[2] then infobulle:AddDoubleLine("|cffe6b85c" .. l[1] .. "|r", l[2], 1, 1, 1, 1, 1, 1)
+    else infobulle:AddLine(l[1]) end
   end
   infobulle:Show()
 end

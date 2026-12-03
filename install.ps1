@@ -7,6 +7,7 @@
 # 3. Finds your scan files (WTF\Account\*\SavedVariables\ForeverGold.lua) and sends them to {{ADRESSE}}: auction
 #    prices and quantities only, never seller names or anything about your account. Scans already received are
 #    simply skipped.
+# 4. Downloads the latest prices of the markets you play on into the addon (ForeverGold_Data.lua), for the tooltips.
 # Nothing else: no background program, no settings changed. Run it again any time (after playing, to send new scans).
 # Source code: see the link on {{ADRESSE}}/scan (MIT licence).
 
@@ -107,6 +108,27 @@
             if ($Reponse.refuses.Count -gt 0) { Write-Host "  Rejected: $($Reponse.refuses -join ', ')" -ForegroundColor DarkYellow }
         } catch {
             Write-Host "  Could not send the scans$($Lequel): $($_.Exception.Message)" -ForegroundColor DarkYellow
+        }
+    }
+    # 4. The prices of the markets this account plays on (listed by the addon), for the tooltips: written into the
+    #    addon folder, loaded by the game at the next /reload.
+    $Marches = @()
+    foreach ($Fichier in $Fichiers) {
+        $Texte = Get-Content $Fichier.FullName -Raw -Encoding UTF8
+        $Marches += [regex]::Matches($Texte, '\["((?:eu|us)/(?:normal|pvp|rp|rppvp)/(?:alliance/faction|horde/faction|neutral))"\]\s*=\s*\d+') |
+            ForEach-Object { $_.Groups[1].Value }
+    }
+    $Marches = @($Marches | Select-Object -Unique)
+    if ($Marches.Count -gt 0 -and (Test-Path $Addon)) {
+        try {
+            $Donnees = (Invoke-WebRequest -UseBasicParsing -Uri "$Adresse/api/scans/donnees?marches=$($Marches -join ',')").Content
+            if ($Donnees -is [byte[]]) { $Donnees = [Text.Encoding]::UTF8.GetString($Donnees) }
+            if ($Donnees -match 'ForeverGoldData') {
+                [IO.File]::WriteAllText((Join-Path $Addon 'ForeverGold_Data.lua'), $Donnees, (New-Object Text.UTF8Encoding $false))
+                Write-Host "  Prices updated for your markets ($($Marches.Count)). In game: /reload to see them in tooltips." -ForegroundColor Green
+            }
+        } catch {
+            Write-Host "  Could not download the prices: $($_.Exception.Message)" -ForegroundColor DarkYellow
         }
     }
     Write-Host ''

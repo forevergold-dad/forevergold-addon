@@ -1,7 +1,7 @@
 -- Forever Gold : le noyau (événements, marché du perso, commande /fg, textes).
 local ADDON, ns = ...
 
-ns.VERSION = "0.3.0"
+ns.VERSION = "0.3.1"
 ns.SITE = "forevergold.dad"
 
 local FR = GetLocale() == "frFR"
@@ -21,6 +21,7 @@ ns.T = FR and {
   scan_attente = "prochain scan possible dans %d min (le jeu n'en permet qu'un toutes les 15 min)",
   scan_rien = "le serveur n'a pas répondu au scan : il sera retenté à la prochaine ouverture.",
   marche_inconnu = "marché non reconnu : le scan est quand même gardé.",
+  ton_scan = "ton scan", src_scan = "ton scan, il y a %s", src_site = "forevergold.dad", le_moins_cher = "le moins cher %s",
   hv = "HV", marchand = "Marchand", vente = {[1] = "se vend rarement", [2] = "se vend lentement", [3] = "se vend bien"},
   p_attente = "Prochain scan dans %d min",
   p_jamais = "Aucun scan pour l'instant",
@@ -53,6 +54,7 @@ ns.T = FR and {
   scan_attente = "next scan possible in %d min (the game allows one every 15 min)",
   scan_rien = "the server did not answer the scan: it will be tried again next time.",
   marche_inconnu = "market not recognised: the scan is kept anyway.",
+  ton_scan = "your scan", src_scan = "your scan, %s ago", src_site = "forevergold.dad", le_moins_cher = "lowest %s",
   hv = "AH", marchand = "Vendor", vente = {[1] = "rarely sells", [2] = "sells slowly", [3] = "sells well"},
   p_attente = "Next scan in %d min",
   p_jamais = "No scan yet",

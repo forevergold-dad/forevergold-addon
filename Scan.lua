@@ -79,6 +79,7 @@ local function finir(partiel)
                             donnees = table.concat(morceaux, ";")})
     while #db.scans > SCANS_GARDES do table.remove(db.scans, 1) end
   end
+  if not partiel and objets > 0 and ns.scanTermine then ns.scanTermine(scan.marche) end   -- ses prix servent tout de suite
   if partiel then
     db.scansPar[scan.hotel] = nil      -- on n'a pas eu un scan entier : il sera retenté à la prochaine ouverture
     ns.dire(ns.T.scan_partiel:format(scan.lues, scan.total))
