@@ -127,6 +127,35 @@ lecteur:SetScript("OnUpdate", function()
   if scan.i >= scan.total then finir(scan.lues < scan.total * 0.95) end
 end)
 
+-- La liste est là : on commence la lecture.
+local function commencer(total)
+  if scan.veille then scan.veille:Cancel(); scan.veille = nil end
+  scan.etat, scan.total, scan.i, scan.lues, scan.vides, scan.pour = "lecture", total, 0, 0, 0, nil
+  scan.debut, scan.objets = GetServerTime(), {}
+  lecteur:Show()
+end
+
+-- Chaque seconde pendant la demande : le temps écoulé dans le panneau, la liste si elle est arrivée sans que
+-- l'événement ne vienne, et au bout de REPONSE_MAX secondes sans liste, le refus du serveur (sa limite peut couvrir
+-- tout le compte) : on garde alors l'attente de 15 min sur cet hôtel des ventes au lieu de redemander à chaque ouverture.
+local function veiller()
+  if scan.etat ~= "attente" then
+    if scan.veille then scan.veille:Cancel(); scan.veille = nil end
+    return
+  end
+  -- Une liste trouvée sans événement n'est prise que si elle a changé depuis la demande : jamais celle d'avant.
+  local total = C_AuctionHouse.GetNumReplicateItems and C_AuctionHouse.GetNumReplicateItems() or 0
+  if total > 0 and total ~= scan.avant then return commencer(total) end
+  local ecoule = math.floor(GetTime() - scan.demande)
+  if ecoule >= REPONSE_MAX then
+    scan.veille:Cancel(); scan.veille = nil
+    scan.etat = "repos"
+    return ns.panneau({texte = ns.T.p_refuse, couleur = "attention",
+                       bas = ns.T.p_refuse_bas:format(date("%H:%M", (ns.db.scansPar[scan.hotel] or GetServerTime()) + ATTENTE))})
+  end
+  ns.panneau({texte = ns.T.p_demande .. " " .. ecoule .. " s", valeur = 0, bas = ns.T.p_demande_bas})
+end
+
 local function tenter()
   if scan.etat ~= "repos" or not C_AuctionHouse or not C_AuctionHouse.ReplicateItems then return end
   local cle = hotel()
@@ -134,6 +163,7 @@ local function tenter()
   if reste > 0 then
     return ns.panneau({texte = ns.T.p_attente:format(math.ceil(reste / 60)), bas = ns.resumeDernier()})
   end
+  scan.avant = C_AuctionHouse.GetNumReplicateItems and C_AuctionHouse.GetNumReplicateItems() or 0
   local ok = pcall(C_AuctionHouse.ReplicateItems)
   if not ok then return end
   ns.db.scansPar[cle] = GetServerTime()
@@ -142,15 +172,7 @@ local function tenter()
   scan.serveur, scan.region, scan.regles = diagnostic()
   scan.faction = (UnitFactionGroup("player") or ""):lower()
   ns.panneau({texte = ns.T.p_demande, valeur = 0, bas = ns.T.p_demande_bas})
-  C_Timer.After(REPONSE_MAX, function()
-    if scan.etat == "attente" and GetTime() - scan.demande >= REPONSE_MAX - 1 then
-      -- Le serveur n'a pas envoyé la liste : sa propre limite (peut-être pour tout le compte) refuse le scan. On
-      -- garde l'attente de 15 min sur cet hôtel des ventes plutôt que de redemander à chaque ouverture.
-      scan.etat = "repos"
-      ns.panneau({texte = ns.T.p_refuse, couleur = "attention",
-                  bas = ns.T.p_refuse_bas:format(date("%H:%M", (ns.db.scansPar[scan.hotel] or GetServerTime()) + ATTENTE))})
-    end
-  end)
+  scan.veille = C_Timer.NewTicker(1, veiller)
 end
 
 ns.sur("AUCTION_HOUSE_SHOW", function()
@@ -166,8 +188,5 @@ ns.sur("AUCTION_HOUSE_CLOSED", function() ouvert = false end)
 ns.sur("REPLICATE_ITEM_LIST_UPDATE", function()
   if scan.etat ~= "attente" then return end
   local total = C_AuctionHouse.GetNumReplicateItems() or 0
-  if total == 0 then return end
-  scan.etat, scan.total, scan.i, scan.lues, scan.vides, scan.pour = "lecture", total, 0, 0, 0, nil
-  scan.debut, scan.objets = GetServerTime(), {}
-  lecteur:Show()
+  if total > 0 then commencer(total) end
 end)

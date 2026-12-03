@@ -1,7 +1,7 @@
 -- Forever Gold : le noyau (événements, marché du perso, commande /fg, textes).
 local ADDON, ns = ...
 
-ns.VERSION = "0.2.1"
+ns.VERSION = "0.2.2"
 ns.SITE = "forevergold.dad"
 
 local FR = GetLocale() == "frFR"
