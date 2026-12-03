@@ -7,7 +7,7 @@
 -- déconnexion. Rien n'est jamais posté, acheté ni annulé ; les noms des vendeurs ne sont pas lus.
 local ADDON, ns = ...
 
-local ATTENTE = 15 * 60          -- secondes entre deux scans complets du même hôtel des ventes (limite du serveur)
+local ATTENTE = 15 * 60          -- secondes entre deux scans complets, pour tout le compte (limite du serveur)
 local REPONSE_MAX = 45           -- secondes pour que le serveur envoie la liste, sinon il a refusé (les scans réussis
                                  -- ont tous répondu bien avant)
 -- Le serveur envoie la liste par morceaux (le premier a fait 11 264 lignes en jeu) : en 0.2.2 la lecture partait au
@@ -33,11 +33,11 @@ end
 
 -- De quoi retrouver le marché après coup si le jeu n'a pas su le dire (C_GameRules absent, par exemple) : le numéro
 -- du serveur tiré de l'identifiant du perso (« Player-6926-… »), la région et les règles lues. Rien de personnel.
--- Le royaume où l'on est (numéro du serveur, tiré de l'identifiant du perso). L'attente de 15 min est comptée par
--- royaume, toutes factions confondues : c'est ce que fait le serveur (03/12/2026 : un scan Horde puis Alliance sur le
--- même royaume est refusé ; un autre royaume 9 min après passe).
+-- L'attente de 15 min vaut pour tout le compte, quel que soit le royaume ou le perso (choix de Dania le 03/12/2026 :
+-- en jeu, un royaume RP pas scanné depuis longtemps a été refusé 11 min après un scan sur un autre royaume ; par
+-- royaume, l'addon faisait des demandes que le serveur refuse).
 local function hotel()
-  return (UnitGUID("player") or ""):match("^Player%-(%d+)%-") or "?"
+  return "compte"
 end
 
 local function diagnostic()
