@@ -1,0 +1,161 @@
+-- Forever Gold : le noyau (événements, marché du perso, commande /fg, textes).
+local ADDON, ns = ...
+
+ns.VERSION = "0.2.0"
+ns.SITE = "forevergold.dad"
+
+local FR = GetLocale() == "frFR"
+ns.T = FR and {
+  nom = "Forever Gold",
+  aide = "/fg : état du scan et des prix  ·  /fg farm : où farmer à ton niveau",
+  marche = "Marché",
+  inconnu = "inconnu",
+  dernier_scan = "Dernier scan",
+  jamais = "jamais",
+  donnees = "Prix de Forever Gold",
+  sans_donnees = "aucun (installe l'appli Forever Gold Sync, voir %s/scan)",
+  scan_lance = "scan de l'hôtel des ventes lancé…",
+  scan_lecture = "lecture du scan : %d %%",
+  scan_fini = "scan terminé : %d objets (%d annonces). Fais /reload ou déconnecte-toi pour l'enregistrer, puis envoie-le (appli ou %s/scan). Merci !",
+  scan_partiel = "scan interrompu (%d annonces lues sur %d) : il sera refait à la prochaine ouverture.",
+  scan_attente = "prochain scan possible dans %d min (le jeu n'en permet qu'un toutes les 15 min)",
+  scan_rien = "le serveur n'a pas répondu au scan : il sera retenté à la prochaine ouverture.",
+  marche_inconnu = "marché non reconnu : le scan est quand même gardé.",
+  hv = "HV", marchand = "Marchand", vente = {[1] = "se vend rarement", [2] = "se vend lentement", [3] = "se vend bien"},
+  p_attente = "Prochain scan dans %d min",
+  p_jamais = "Aucun scan pour l'instant",
+  p_dernier = "Dernier scan à %s · %s objets",
+  p_demande = "Demande de toutes les annonces au serveur…",
+  p_demande_bas = "Ça prend 15 à 30 secondes.",
+  p_lecture = "Lecture des annonces : %s / %s",
+  p_lecture_bas = "Tu peux continuer à utiliser l'HV.",
+  p_lecture_ferme = "Fenêtre fermée : on finit vite.",
+  p_fini = "Scan terminé : %s objets",
+  p_reload = "Fais /reload pour l'enregistrer. Merci !",
+  p_partiel = "Scan interrompu (%s / %s annonces)",
+  p_rien = "Pas de réponse du serveur",
+  p_refait = "Nouvel essai à la prochaine ouverture.",
+} or {
+  nom = "Forever Gold",
+  aide = "/fg: scan and price status  ·  /fg farm: where to farm at your level",
+  marche = "Market",
+  inconnu = "unknown",
+  dernier_scan = "Last scan",
+  jamais = "never",
+  donnees = "Forever Gold prices",
+  sans_donnees = "none (install the Forever Gold Sync app, see %s/scan)",
+  scan_lance = "auction house scan started…",
+  scan_lecture = "reading the scan: %d%%",
+  scan_fini = "scan done: %d items (%d auctions). Type /reload or log out to save it, then send it (app or %s/scan). Thanks!",
+  scan_partiel = "scan interrupted (%d of %d auctions read): it will run again next time.",
+  scan_attente = "next scan possible in %d min (the game allows one every 15 min)",
+  scan_rien = "the server did not answer the scan: it will be tried again next time.",
+  marche_inconnu = "market not recognised: the scan is kept anyway.",
+  hv = "AH", marchand = "Vendor", vente = {[1] = "rarely sells", [2] = "sells slowly", [3] = "sells well"},
+  p_attente = "Next scan in %d min",
+  p_jamais = "No scan yet",
+  p_dernier = "Last scan at %s · %s items",
+  p_demande = "Asking the server for every auction…",
+  p_demande_bas = "This takes 15 to 30 seconds.",
+  p_lecture = "Reading auctions: %s / %s",
+  p_lecture_bas = "You can keep using the AH.",
+  p_lecture_ferme = "Window closed: finishing up.",
+  p_fini = "Scan done: %s items",
+  p_reload = "Type /reload to save it. Thanks!",
+  p_partiel = "Scan interrupted (%s / %s auctions)",
+  p_rien = "No answer from the server",
+  p_refait = "Trying again next time you open the AH.",
+}
+
+function ns.dire(texte)
+  DEFAULT_CHAT_FRAME:AddMessage("|cffe6b85cForever Gold|r : " .. texte)
+end
+
+-- Le marché du perso, comme le nomme Forever Gold : « eu/rp/horde/faction », ou « .../neutral » à Baie-du-Butin,
+-- Gadgetzan et Long-guet (cartes 1434, 1446, 1452 : leur seul hôtel des ventes est neutre).
+local NEUTRES = {[1434] = true, [1446] = true, [1452] = true}
+local REGIONS = {[1] = "us", [2] = "kr", [3] = "eu", [4] = "tw", [5] = "cn"}
+
+function ns.region()
+  local nom = GetCurrentRegionName and GetCurrentRegionName()
+  if type(nom) == "string" and nom ~= "" then return nom:lower() end
+  local portail = GetCVar and GetCVar("portal")
+  if type(portail) == "string" and portail ~= "" and portail ~= "public-test" then return portail:lower() end
+  return REGIONS[GetCurrentRegion and GetCurrentRegion() or 0]
+end
+
+function ns.regles()
+  local actif = C_GameRules and C_GameRules.IsGameRuleActive
+  if not actif or not Enum or not Enum.GameRule then return nil end
+  local function regle(nom)
+    local valeur = Enum.GameRule[nom]
+    if valeur == nil then return false end
+    local ok, oui = pcall(actif, valeur)
+    return ok and oui == true
+  end
+  local pvp, rp = regle("PvPRuleset"), regle("RPRuleset")
+  return (pvp and rp) and "rppvp" or pvp and "pvp" or rp and "rp" or "normal"
+end
+
+function ns.marche()
+  local region, regles = ns.region(), ns.regles()
+  if not region or not regles then return nil end
+  local carte = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+  if carte and NEUTRES[carte] then return region .. "/" .. regles .. "/neutral" end
+  local faction = (UnitFactionGroup("player") or ""):lower()
+  if faction ~= "alliance" and faction ~= "horde" then return nil end
+  return region .. "/" .. regles .. "/" .. faction .. "/faction"
+end
+
+-- Le nom lisible d'un marché : « EU RP Horde ».
+local REGLES = {normal = "Normal", pvp = "PvP", rp = "RP", rppvp = "RP PvP"}
+function ns.nomMarche(cle)
+  if not cle then return ns.T.inconnu end
+  local region, regles, faction = strsplit("/", cle)
+  local camp = faction == "neutral" and (FR and "neutre" or "neutral") or (faction == "horde" and "Horde" or "Alliance")
+  return region:upper() .. " " .. (REGLES[regles] or regles) .. " " .. camp
+end
+
+-- Les événements : chaque module enregistre ses fonctions avec ns.sur(evenement, fonction).
+local cadre = CreateFrame("Frame")
+local abonnes = {}
+function ns.sur(evenement, fonction)
+  if not abonnes[evenement] then
+    abonnes[evenement] = {}
+    cadre:RegisterEvent(evenement)
+  end
+  table.insert(abonnes[evenement], fonction)
+end
+cadre:SetScript("OnEvent", function(_, evenement, ...)
+  for _, fonction in ipairs(abonnes[evenement] or {}) do fonction(...) end
+end)
+
+ns.sur("ADDON_LOADED", function(nom)
+  if nom ~= ADDON then return end
+  ForeverGoldDB = ForeverGoldDB or {}
+  local db = ForeverGoldDB
+  db.version = 1
+  db.scans = db.scans or {}
+  db.marches = db.marches or {}      -- les marchés où l'on a joué : l'appli n'apporte que leurs prix
+  ns.db = db
+end)
+
+ns.sur("PLAYER_ENTERING_WORLD", function()
+  local cle = ns.marche()
+  if cle then ns.db.marches[cle] = GetServerTime() end
+  if ns.chargerPrix then ns.chargerPrix(cle) end
+end)
+
+SLASH_FOREVERGOLD1 = "/fg"
+SLASH_FOREVERGOLD2 = "/forevergold"
+SlashCmdList.FOREVERGOLD = function(texte)
+  texte = strtrim((texte or ""):lower())
+  if texte == "farm" and ns.farm then return ns.farm() end
+  local cle = ns.marche()
+  ns.dire(ns.T.aide)
+  ns.dire(ns.T.marche .. " : " .. ns.nomMarche(cle))
+  local dernier = ns.db.scans[#ns.db.scans]
+  ns.dire(ns.T.dernier_scan .. " : " .. (dernier and (date("%d/%m %H:%M", dernier.t) .. " (" .. ns.nomMarche(dernier.marche)
+                                          .. ", " .. dernier.objets .. ")") or ns.T.jamais))
+  ns.dire(ns.T.donnees .. " : " .. (ns.datePrix and ns.datePrix() or ns.T.sans_donnees:format(ns.SITE)))
+end

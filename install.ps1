@@ -1,0 +1,109 @@
+# Forever Gold addon: install, update and send your scans, in one line. In PowerShell:
+#
+#     irm {{ADRESSE}}/api/scans/install.ps1 | iex
+#
+# 1. Finds your WoW Forever folder.
+# 2. Installs the addon into Interface\AddOns, or updates it if a newer version is out (latest: {{VERSION}}).
+# 3. Finds your scan files (WTF\Account\*\SavedVariables\ForeverGold.lua) and sends them to {{ADRESSE}}: auction
+#    prices and quantities only, never seller names or anything about your account. Scans already received are
+#    simply skipped.
+# Nothing else: no background program, no settings changed. Run it again any time (after playing, to send new scans).
+# Source code: see the link on {{ADRESSE}}/scan (MIT licence).
+
+& {
+    $ErrorActionPreference = 'Stop'
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    $Adresse = '{{ADRESSE}}'
+    $Derniere = '{{VERSION}}'
+    $Dossier = Join-Path $env:LOCALAPPDATA 'ForeverGold'
+    $Config = Join-Path $Dossier 'install.json'
+
+    Write-Host ''
+    Write-Host '  Forever Gold addon' -ForegroundColor Yellow
+    Write-Host ''
+    New-Item -ItemType Directory -Force -Path $Dossier | Out-Null
+    $Reglages = if (Test-Path $Config) { Get-Content $Config -Raw -Encoding UTF8 | ConvertFrom-Json } else { $null }
+
+    # 1. The WoW Forever folder: the one that holds Interface (and WTF once the game has run). Remembered for next time.
+    function Test-Wow([string]$Path) { $Path -and (Test-Path (Join-Path $Path 'Interface')) }
+    $Wow = if ($Reglages -and (Test-Wow $Reglages.wow)) { $Reglages.wow } else { $null }
+    if (-not $Wow) {
+        $Roots = @()
+        foreach ($Drive in (Get-PSDrive -PSProvider FileSystem -ErrorAction SilentlyContinue)) {
+            foreach ($Sub in @('', 'Program Files (x86)\', 'Program Files\', 'Games\', 'Jeux\')) {
+                $Roots += Get-ChildItem -Path "$($Drive.Root)$Sub" -Directory -ErrorAction SilentlyContinue |
+                    Where-Object { $_.Name -match 'warcraft|wow|forever' }
+            }
+        }
+        $Found = @()
+        foreach ($Root in $Roots) {
+            if ($Root.Name -match 'forever' -and (Test-Wow $Root.FullName)) { $Found += $Root.FullName }
+            foreach ($Version in (Get-ChildItem $Root.FullName -Directory -Filter '_forever_' -ErrorAction SilentlyContinue)) {
+                if (Test-Wow $Version.FullName) { $Found += $Version.FullName }
+            }
+        }
+        $Found = @($Found | Select-Object -Unique)
+        if ($Found.Count -eq 1) {
+            $Wow = $Found[0]
+        } elseif ($Found.Count -gt 1) {
+            Write-Host '  Several WoW Forever installs:'
+            for ($i = 0; $i -lt $Found.Count; $i++) { Write-Host "    $($i + 1). $($Found[$i])" }
+            $Choice = Read-Host '  Number of the one to use (or paste its path)'
+            if ($Choice -match '^\d+$' -and [int]$Choice -ge 1 -and [int]$Choice -le $Found.Count) { $Wow = $Found[[int]$Choice - 1] }
+            else { $Wow = $Choice.Trim('"', ' ') }
+        }
+        while (-not (Test-Wow $Wow)) {
+            $Wow = (Read-Host '  Path of your WoW Forever folder (the _forever_ folder, with Interface inside)').Trim('"', ' ')
+        }
+    }
+    Write-Host "  WoW Forever: $Wow"
+
+    # 2. Install or update the addon, only if needed.
+    $AddOns = Join-Path $Wow 'Interface\AddOns'
+    $Addon = Join-Path $AddOns 'ForeverGold'
+    $Toc = Join-Path $Addon 'ForeverGold.toc'
+    $Installee = if (Test-Path $Toc) {
+        ((Get-Content $Toc -Encoding UTF8 | Where-Object { $_ -match '^## Version:' }) -replace '## Version:', '').Trim()
+    } else { $null }
+    if ($Installee -eq $Derniere) {
+        Write-Host "  Addon up to date ($Derniere)." -ForegroundColor Green
+    } else {
+        New-Item -ItemType Directory -Force -Path $AddOns | Out-Null
+        $Zip = Join-Path $env:TEMP 'ForeverGold.zip'
+        Invoke-WebRequest -UseBasicParsing -Uri "$Adresse/api/scans/ForeverGold.zip" -OutFile $Zip
+        if (Test-Path $Addon) { Remove-Item -Recurse -Force $Addon }
+        Expand-Archive -Path $Zip -DestinationPath $AddOns -Force
+        Remove-Item -Force $Zip
+        if ($Installee) { Write-Host "  Addon updated: $Installee -> $Derniere. In game: /reload." -ForegroundColor Green }
+        else { Write-Host "  Addon installed ($Derniere). In game: /reload, then open the auction house to scan it." -ForegroundColor Green }
+    }
+
+    # 3. Send the scans. An anonymous key for this PC, and an optional name for the thank-you page (asked once).
+    if (-not $Reglages) {
+        $Nom = (Read-Host '  Name for the thank-you page on forevergold.dad (optional, Enter to skip)').Trim()
+        $Reglages = [pscustomobject]@{ cle = [guid]::NewGuid().ToString(); nom = $Nom; wow = $Wow }
+    }
+    $Reglages.wow = $Wow
+    $Reglages | ConvertTo-Json | Set-Content -Encoding UTF8 $Config
+    $Fichiers = @(Get-ChildItem (Join-Path $Wow 'WTF\Account\*\SavedVariables\ForeverGold.lua') -ErrorAction SilentlyContinue)
+    if ($Fichiers.Count -eq 0) {
+        Write-Host '  No scan to send yet: open the auction house in game, wait for "scan done", /reload, then run this again.'
+    }
+    foreach ($Fichier in $Fichiers) {
+        try {
+            $Reponse = Invoke-RestMethod -Method Post -Uri "$Adresse/api/scans/envoi" -ContentType 'text/plain; charset=utf-8' `
+                -Body ([IO.File]::ReadAllBytes($Fichier.FullName)) `
+                -Headers @{ 'X-FG-Cle' = $Reglages.cle; 'X-FG-Pseudo' = [uri]::EscapeDataString([string]$Reglages.nom) }
+            $Compte = $Fichier.Directory.Parent.Name
+            if ($Reponse.acceptes -gt 0) {
+                Write-Host "  Scans sent ($Compte): $($Reponse.acceptes) new, $($Reponse.deja) already received. Thanks!" -ForegroundColor Green
+            } else {
+                Write-Host "  Scans ($Compte): nothing new ($($Reponse.deja) already received)."
+            }
+            if ($Reponse.refuses.Count -gt 0) { Write-Host "  Rejected: $($Reponse.refuses -join ', ')" -ForegroundColor DarkYellow }
+        } catch {
+            Write-Host "  Could not send $($Fichier.FullName): $($_.Exception.Message)" -ForegroundColor DarkYellow
+        }
+    }
+    Write-Host ''
+}

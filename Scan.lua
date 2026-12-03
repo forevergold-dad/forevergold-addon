@@ -1,0 +1,160 @@
+-- Forever Gold : le scan de l'hôtel des ventes.
+-- À l'ouverture de l'hôtel des ventes, un scan complet (C_AuctionHouse.ReplicateItems : toutes les annonces d'un coup,
+-- une fois toutes les 15 minutes au plus, c'est le serveur qui le limite), lu par petits morceaux à chaque image pour
+-- que le jeu ne gèle pas (des dizaines de milliers d'annonces). Par objet : le prix unitaire le plus bas, le prix
+-- « typique » (celui sous lequel sont les 20 % les moins chers des exemplaires en vente), la quantité et le nombre
+-- d'annonces. Le scan est rangé dans ForeverGoldDB.scans, que le jeu n'écrit sur le disque qu'au /reload ou à la
+-- déconnexion. Rien n'est jamais posté, acheté ni annulé ; les noms des vendeurs ne sont pas lus.
+local ADDON, ns = ...
+
+local ATTENTE = 15 * 60          -- secondes entre deux scans complets (limite du serveur)
+local REPONSE_MAX = 90           -- secondes pour que le serveur envoie la liste, sinon on abandonne
+local BUDGET_OUVERT = 6          -- ms de lecture par image, hôtel des ventes ouvert (le joueur s'en sert)
+local BUDGET_FERME = 25          -- ... et fermé : finir avant que la liste ne disparaisse
+local SCANS_GARDES = 6
+local TYPIQUE = 0.20
+
+local scan = {etat = "repos"}
+ns.scanEnCours = scan
+local ouvert = false
+local lecteur = CreateFrame("Frame")
+lecteur:Hide()
+
+local function nombre(n)
+  return BreakUpLargeNumbers and BreakUpLargeNumbers(n) or tostring(n)
+end
+
+-- De quoi retrouver le marché après coup si le jeu n'a pas su le dire (C_GameRules absent, par exemple) : le numéro
+-- du serveur tiré de l'identifiant du perso (« Player-6926-… »), la région et les règles lues. Rien de personnel.
+local function diagnostic()
+  local guid = UnitGUID("player") or ""
+  return tonumber(guid:match("^Player%-(%d+)%-")), ns.region(), ns.regles()
+end
+
+-- Le résumé d'un objet : « id,min,typique,quantité,annonces ».
+function ns.resumer(id, unites, nombres)
+  local ordre = {}
+  local total = 0
+  for k = 1, #unites do
+    ordre[k] = k
+    total = total + nombres[k]
+  end
+  table.sort(ordre, function(a, b) return unites[a] < unites[b] end)
+  local seuil, cumul, typique = total * TYPIQUE, 0, unites[ordre[1]]
+  for _, k in ipairs(ordre) do
+    cumul = cumul + nombres[k]
+    typique = unites[k]
+    if cumul >= seuil then break end
+  end
+  return id .. "," .. unites[ordre[1]] .. "," .. typique .. "," .. total .. "," .. #unites
+end
+
+local function finir(partiel)
+  lecteur:Hide()
+  local morceaux, objets = {}, 0
+  for id, a in pairs(scan.objets) do
+    objets = objets + 1
+    morceaux[objets] = ns.resumer(id, a.u, a.n)
+  end
+  table.sort(morceaux)
+  local db = ns.db
+  if objets > 0 then
+    table.insert(db.scans, {marche = scan.marche, t = scan.debut, objets = objets, annonces = scan.lues,
+                            total = scan.total, partiel = partiel or nil, version = ns.VERSION,
+                            serveur = scan.serveur, region = scan.region, regles = scan.regles, faction = scan.faction,
+                            donnees = table.concat(morceaux, ";")})
+    while #db.scans > SCANS_GARDES do table.remove(db.scans, 1) end
+  end
+  if partiel then
+    db.dernierScan = nil      -- on n'a pas eu un scan entier : il sera retenté à la prochaine ouverture
+    ns.dire(ns.T.scan_partiel:format(scan.lues, scan.total))
+  else
+    ns.dire(ns.T.scan_fini:format(objets, scan.lues, ns.SITE))
+  end
+  if not scan.marche then ns.dire(ns.T.marche_inconnu) end
+  if partiel then
+    ns.panneau({texte = ns.T.p_partiel:format(nombre(scan.lues), nombre(scan.total)), couleur = "attention", bas = ns.T.p_refait})
+  else
+    ns.panneau({texte = ns.COCHE .. ns.T.p_fini:format(nombre(objets)), couleur = "ok", valeur = 100,
+                bas = scan.marche and ns.T.p_reload or ns.T.marche_inconnu, basCouleur = "normal"})
+  end
+  scan.etat, scan.objets = "repos", nil
+end
+
+-- Une annonce : (nom, icône, nombre, qualité, utilisable, niveau, type de niveau, enchère mini, incrément, achat
+-- immédiat, enchère, meilleur enchérisseur, son nom complet, vendeur, son nom complet, état, objet, tout connu).
+local function lire(i)
+  local _, _, nombre, _, _, _, _, _, _, achat, _, _, _, _, _, _, id = C_AuctionHouse.GetReplicateItemInfo(i)
+  if not id then return false end
+  if achat and achat > 0 and nombre and nombre > 0 then
+    local a = scan.objets[id]
+    if not a then
+      a = {u = {}, n = {}}
+      scan.objets[id] = a
+    end
+    a.u[#a.u + 1] = math.floor(achat / nombre)
+    a.n[#a.n + 1] = nombre
+  end
+  return true
+end
+
+lecteur:SetScript("OnUpdate", function()
+  local fin = debugprofilestop() + (ouvert and BUDGET_OUVERT or BUDGET_FERME)
+  while scan.i < scan.total and debugprofilestop() < fin do
+    if lire(scan.i) then
+      scan.lues, scan.vides = scan.lues + 1, 0
+    else
+      scan.vides = scan.vides + 1
+      if scan.vides > 500 then return finir(true) end   -- la liste a disparu (fenêtre fermée trop tôt)
+    end
+    scan.i = scan.i + 1
+  end
+  local pour = math.floor(scan.i * 100 / math.max(scan.total, 1))
+  if pour ~= scan.pour then
+    scan.pour = pour
+    ns.panneau({texte = ns.T.p_lecture:format(nombre(scan.i), nombre(scan.total)), valeur = pour,
+                bas = ouvert and ns.T.p_lecture_bas or ns.T.p_lecture_ferme})
+  end
+  if scan.i >= scan.total then finir(scan.lues < scan.total * 0.95) end
+end)
+
+local function tenter()
+  if scan.etat ~= "repos" or not C_AuctionHouse or not C_AuctionHouse.ReplicateItems then return end
+  local reste = (ns.db.dernierScan or 0) + ATTENTE - GetServerTime()
+  if reste > 0 then
+    return ns.panneau({texte = ns.T.p_attente:format(math.ceil(reste / 60)), bas = ns.resumeDernier()})
+  end
+  local ok = pcall(C_AuctionHouse.ReplicateItems)
+  if not ok then return end
+  ns.db.dernierScan = GetServerTime()
+  scan.etat, scan.demande, scan.marche = "attente", GetTime(), ns.marche()
+  scan.serveur, scan.region, scan.regles = diagnostic()
+  scan.faction = (UnitFactionGroup("player") or ""):lower()
+  ns.panneau({texte = ns.T.p_demande, valeur = 0, bas = ns.T.p_demande_bas})
+  C_Timer.After(REPONSE_MAX, function()
+    if scan.etat == "attente" and GetTime() - scan.demande >= REPONSE_MAX - 1 then
+      scan.etat = "repos"
+      ns.db.dernierScan = nil
+      ns.panneau({texte = ns.T.p_rien, couleur = "erreur", bas = ns.T.p_refait})
+    end
+  end)
+end
+
+ns.sur("AUCTION_HOUSE_SHOW", function()
+  ouvert = true
+  if scan.etat == "repos" then tenter() end
+  if scan.etat == "lecture" then
+    ns.panneau({texte = ns.T.p_lecture:format(nombre(scan.i), nombre(scan.total)), valeur = scan.pour or 0, bas = ns.T.p_lecture_bas})
+  end
+end)
+ns.sur("AUCTION_HOUSE_CLOSED", function() ouvert = false end)
+
+-- La liste arrive (l'événement peut venir plusieurs fois) : on commence la lecture à la première liste non vide.
+ns.sur("REPLICATE_ITEM_LIST_UPDATE", function()
+  if scan.etat ~= "attente" then return end
+  local total = C_AuctionHouse.GetNumReplicateItems() or 0
+  if total == 0 then return end
+  scan.etat, scan.total, scan.i, scan.lues, scan.vides, scan.pour = "lecture", total, 0, 0, 0, nil
+  scan.debut, scan.objets = GetServerTime(), {}
+  lecteur:Show()
+end)
