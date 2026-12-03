@@ -22,18 +22,17 @@ RP-PvP realms, which other tools barely cover.
 - It never reads seller names, your character names, your gold or anything about your account.
 - It never connects to the internet (WoW addons can't). Scans are saved by the game in
   `WTF\Account\<ACCOUNT>\SavedVariables\ForeverGold.lua` when you `/reload` or log out, and only leave your PC if
-  you send that file yourself, on forevergold.dad or with the one-line install below.
+  you send that file yourself, on [forevergold.dad/scan](https://forevergold.dad/scan) or with the one-line install below.
 
 You can check all of this: the whole addon is in this repository, a few hundred lines of plain Lua.
 
 ## Install
 
-The addon is being tested and isn't released yet. When it is, [forevergold.dad](https://forevergold.dad) will have a
-download button and a one-line install for Windows PowerShell ([install.ps1](install.ps1): it finds your WoW Forever
-folder, installs or updates the addon and sends your scans, nothing else).
-
-To try it now: download this repository (**Code → Download ZIP**), unzip it, rename the folder to `ForeverGold` and
-put it in `World of Warcraft\_forever_\Interface\AddOns`.
+- **One line (Windows PowerShell):** `irm https://forevergold.dad/api/scans/install.ps1 | iex`
+  ([read the script first](install.ps1)). It finds your WoW Forever folder, installs the addon (or updates it when a
+  new version is out) and sends your scans, nothing else. Run it again after playing to send your new scans.
+- **By hand:** download the addon on [forevergold.dad/scan](https://forevergold.dad/scan) and unzip it into
+  `World of Warcraft\_forever_\Interface\AddOns`. Send your scans on the same page.
 
 In game: `/fg` shows your market, your last scan and the date of the prices.
 
