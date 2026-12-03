@@ -9,6 +9,12 @@ local ADDON, ns = ...
 
 local ATTENTE = 15 * 60          -- secondes entre deux scans complets du même hôtel des ventes (limite du serveur)
 local REPONSE_MAX = 90           -- secondes pour que le serveur envoie la liste, sinon on abandonne
+-- Le serveur envoie la liste par morceaux (le premier a fait 11 264 lignes en jeu) : en 0.2.2 la lecture partait au
+-- premier morceau et s'arrêtait là. Une liste trouvée sans événement n'est prise que si sa taille n'a plus bougé depuis
+-- STABLE secondes ; pendant la lecture, la taille est suivie (elle peut encore grandir) ; et le scan n'est terminé que
+-- quand elle n'a plus grandi depuis FIN_STABLE secondes.
+local STABLE = 5
+local FIN_STABLE = 3
 local BUDGET_OUVERT = 6          -- ms de lecture par image, hôtel des ventes ouvert (le joueur s'en sert)
 local BUDGET_FERME = 25          -- ... et fermé : finir avant que la liste ne disparaisse
 local SCANS_GARDES = 6
@@ -108,6 +114,10 @@ local function lire(i)
 end
 
 lecteur:SetScript("OnUpdate", function()
+  local taille = C_AuctionHouse.GetNumReplicateItems() or 0
+  if taille > scan.total then
+    scan.total, scan.grandi = taille, GetTime()      -- un morceau de plus est arrivé
+  end
   local fin = debugprofilestop() + (ouvert and BUDGET_OUVERT or BUDGET_FERME)
   while scan.i < scan.total and debugprofilestop() < fin do
     if lire(scan.i) then
@@ -124,13 +134,15 @@ lecteur:SetScript("OnUpdate", function()
     ns.panneau({texte = ns.T.p_lecture:format(nombre(scan.i), nombre(scan.total)), valeur = pour,
                 bas = ouvert and ns.T.p_lecture_bas or ns.T.p_lecture_ferme})
   end
-  if scan.i >= scan.total then finir(scan.lues < scan.total * 0.95) end
+  -- Tout est lu : on attend encore FIN_STABLE secondes sans nouveau morceau avant de dire « terminé ».
+  if scan.i >= scan.total and GetTime() - scan.grandi >= FIN_STABLE then finir(scan.lues < scan.total * 0.95) end
 end)
 
 -- La liste est là : on commence la lecture.
 local function commencer(total)
   if scan.veille then scan.veille:Cancel(); scan.veille = nil end
   scan.etat, scan.total, scan.i, scan.lues, scan.vides, scan.pour = "lecture", total, 0, 0, 0, nil
+  scan.grandi = GetTime()
   scan.debut, scan.objets = GetServerTime(), {}
   lecteur:Show()
 end
@@ -143,9 +155,11 @@ local function veiller()
     if scan.veille then scan.veille:Cancel(); scan.veille = nil end
     return
   end
-  -- Une liste trouvée sans événement n'est prise que si elle a changé depuis la demande : jamais celle d'avant.
+  -- Une liste trouvée sans événement n'est prise que si elle a changé depuis la demande (jamais celle d'avant) et si
+  -- sa taille n'a plus bougé depuis STABLE secondes (le serveur l'envoie par morceaux).
   local total = C_AuctionHouse.GetNumReplicateItems and C_AuctionHouse.GetNumReplicateItems() or 0
-  if total > 0 and total ~= scan.avant then return commencer(total) end
+  if total ~= scan.vue then scan.vue, scan.vueDepuis = total, GetTime() end
+  if total > 0 and total ~= scan.avant and GetTime() - scan.vueDepuis >= STABLE then return commencer(total) end
   local ecoule = math.floor(GetTime() - scan.demande)
   if ecoule >= REPONSE_MAX then
     scan.veille:Cancel(); scan.veille = nil
@@ -164,6 +178,7 @@ local function tenter()
     return ns.panneau({texte = ns.T.p_attente:format(math.ceil(reste / 60)), bas = ns.resumeDernier()})
   end
   scan.avant = C_AuctionHouse.GetNumReplicateItems and C_AuctionHouse.GetNumReplicateItems() or 0
+  scan.vue, scan.vueDepuis = scan.avant, GetTime()
   local ok = pcall(C_AuctionHouse.ReplicateItems)
   if not ok then return end
   ns.db.scansPar[cle] = GetServerTime()
