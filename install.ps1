@@ -90,7 +90,7 @@
     if ($Fichiers.Count -eq 0) {
         Write-Host '  No scan to send yet: open the auction house in game, wait for "scan done", /reload, then run this again.'
     }
-    # Jamais le nom du compte Blizzard (le dossier WTF\Account\...) : ni affiché, ni envoyé. Seulement le pseudo choisi.
+    # Never the Blizzard account name (the WTF\Account\... folder): neither shown nor sent. Only the chosen name.
     $Merci = if ([string]$Reglages.nom) { "Thanks, $($Reglages.nom)!" } else { 'Thanks!' }
     $Numero = 0
     foreach ($Fichier in $Fichiers) {
@@ -105,7 +105,7 @@
             } elseif ($Reponse.deja -gt 0) {
                 Write-Host "  Scans$($Lequel): nothing new ($($Reponse.deja) already received)."
             } else {
-                # Le fichier n'a pas encore de scan (le 03/12/2026, un joueur a relancé 8 fois sans comprendre).
+                # The file has no scan yet (on 03/12/2026, a player ran this 8 times without understanding why).
                 Write-Host "  No auction house scan in this file yet$($Lequel): open the auction house, wait for ""scan done"", then /reload (or log out) and run this again."
             }
             if ($Reponse.marchands -gt 0 -or $Reponse.rachats -gt 0) {

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.3
+- Scans now carry the addon's real version (it was stuck at 0.4.0).
+- All code comments are in English.
+
 ## 0.4.2
 - An auction house you scanned less than 4 hours ago is no longer scanned again every time you open it.
 - New `/fg scan` command: scan the auction house again right away (still once every 15 minutes at most, a game limit).

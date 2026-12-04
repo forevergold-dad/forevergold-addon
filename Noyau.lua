@@ -1,7 +1,9 @@
--- Forever Gold : le noyau (événements, marché du perso, commande /fg, textes).
+-- Forever Gold: the core (events, the character's market, the /fg command, texts).
 local ADDON, ns = ...
 
-ns.VERSION = "0.4.0"
+-- The version comes from the .toc (it used to be copied here by hand and fell behind: 0.4.0 while the addon was 0.4.2).
+local metadonnee = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+ns.VERSION = metadonnee and metadonnee(ADDON, "Version") or "?"
 ns.SITE = "forevergold.dad"
 
 local FR = GetLocale() == "frFR"
@@ -85,8 +87,8 @@ function ns.dire(texte)
   DEFAULT_CHAT_FRAME:AddMessage("|cffe6b85cForever Gold|r : " .. texte)
 end
 
--- Le marché du perso, comme le nomme Forever Gold : « eu/rp/horde/faction », ou « .../neutral » à Baie-du-Butin,
--- Gadgetzan et Long-guet (cartes 1434, 1446, 1452 : leur seul hôtel des ventes est neutre).
+-- The character's market, as Forever Gold names it: "eu/rp/horde/faction", or ".../neutral" in Booty Bay,
+-- Gadgetzan and Everlook (maps 1434, 1446, 1452: their only auction house is neutral).
 local NEUTRES = {[1434] = true, [1446] = true, [1452] = true}
 local REGIONS = {[1] = "us", [2] = "kr", [3] = "eu", [4] = "tw", [5] = "cn"}
 
@@ -121,7 +123,7 @@ function ns.marche()
   return region .. "/" .. regles .. "/" .. faction .. "/faction"
 end
 
--- Le nom lisible d'un marché : « EU RP Horde ».
+-- A market's readable name: "EU RP Horde".
 local REGLES = {normal = "Normal", pvp = "PvP", rp = "RP", rppvp = "RP PvP"}
 function ns.nomMarche(cle)
   if not cle then return ns.T.inconnu end
@@ -130,7 +132,7 @@ function ns.nomMarche(cle)
   return region:upper() .. " " .. (REGLES[regles] or regles) .. " " .. camp
 end
 
--- Les événements : chaque module enregistre ses fonctions avec ns.sur(evenement, fonction).
+-- Events: each module registers its handlers with ns.sur(event, handler).
 local cadre = CreateFrame("Frame")
 local abonnes = {}
 function ns.sur(evenement, fonction)
@@ -150,9 +152,9 @@ ns.sur("ADDON_LOADED", function(nom)
   local db = ForeverGoldDB
   db.version = 1
   db.scans = db.scans or {}
-  db.marches = db.marches or {}      -- les marchés où l'on a joué : l'appli n'apporte que leurs prix
-  db.scansPar = db.scansPar or {}    -- heure du dernier scan complet, par hôtel des ventes (« serveur/faction »)
-  db.dernierScan = nil               -- avant la 0.2.1 : une seule attente pour tout le compte
+  db.marches = db.marches or {}      -- markets the player has played on: the installer only brings their prices
+  db.scansPar = db.scansPar or {}    -- time of the last full scan, per auction house ("server/faction")
+  db.dernierScan = nil               -- before 0.2.1: a single wait for the whole account
   ns.db = db
 end)
 

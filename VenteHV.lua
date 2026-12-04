@@ -1,14 +1,14 @@
--- Forever Gold : la mise en vente aidée à l'hôtel des ventes (reprise de RottenPlanner/HV.lua, demande de Dania du
--- 03/12/2026 : les fonctions de prix et de vente passent dans Forever Gold, avec les prix du scan du joueur).
--- À l'ouverture de l'HV, un panneau (sous celui du scan) propose un par un les objets à vendre, avec un prix : sous
--- l'enchère la moins chère des autres vendeurs qui ne descend pas sous le plancher (prix marchand plus la marge, et
--- 70 % de la valeur), celles en dessous (bradées) ignorées ; 1 pc dessous pour une marchandise, par paliers pour un
--- objet (comme Auctionator) ; 150 % de la valeur au plus ; sans concurrence, la valeur. La valeur : le dernier scan du
--- joueur, sinon le site (Prix.lua). La durée selon la vitesse de vente, 8 h si le dépôt de 24 h mange trop du gain.
--- Quels objets : la décision de RottenPlanner quand il est installé (« hv » : il connaît les quêtes, les métiers du
--- compte et la mule) ; sinon une règle prudente (non lié, qui se vend, qui rapporte plus qu'au marchand). Le jeu exige
--- un clic ou une touche par mise en vente. Quand ce panneau est actif, celui de RottenPlanner ne s'ouvre pas
--- (ForeverGold.venteHV) : jamais les deux.
+-- Forever Gold: the auction house selling helper (taken over from RottenPlanner/HV.lua on 03/12/2026: price and
+-- selling features move to Forever Gold, using the prices from the player's own scan).
+-- When the AH opens, a panel (below the scan panel) suggests items to sell one by one, with a price: under
+-- the cheapest auction from other sellers that doesn't go below the floor (vendor price plus the margin, and
+-- 70% of the value), those below it (dumped) ignored; 1 copper under for a commodity, in steps for an
+-- item (like Auctionator); at most 150% of the value; with no competition, the value. The value: the player's last
+-- scan, otherwise the site (Prix.lua). Duration by sell speed, 8 h if the 24 h deposit eats too much of the profit.
+-- Which items: RottenPlanner's decision when it's installed ("hv": it knows quests, the account's professions
+-- and the mule); otherwise a cautious rule (not bound, sells, earns more than at a vendor). The game requires
+-- a click or key press per auction. While this panel is active, RottenPlanner's doesn't open
+-- (ForeverGold.venteHV): never both.
 local ADDON, ns = ...
 
 local FR = GetLocale() == "frFR"
@@ -42,11 +42,11 @@ local T = FR and {
   marge = "margin over vendor price: %d%%",
 }
 
-local DUREES = {[2] = 1, [8] = 2, [24] = 3}       -- 2 h, 8 h, 24 h : index du jeu pour PostItem / PostCommodity
+local DUREES = {[2] = 1, [8] = 2, [24] = 3}       -- 2 h, 8 h, 24 h: game index for PostItem / PostCommodity
 local CUT = 0.05
 local file, idx = {}, 0
-local courant          -- {sac, place, lien, id, commo, prix, source, duree}
-local recherche        -- la recherche de prix en cours
+local courant          -- {bag, slot, link, id, commodity, price, source, duration}
+local recherche        -- the price search in progress
 local panneau, majPanneau
 
 local function reglages()
@@ -67,7 +67,7 @@ local function argent(c)
   return string.format("%dg %ds %dc", c / 10000, (c / 100) % 100, c % 100)
 end
 
--- (nom, lien, qualité, icône, prix marchand, classe) d'un objet.
+-- (name, link, quality, icon, vendor price, class) of an item.
 local function infoObjet(id)
   local f = (C_Item and C_Item.GetItemInfo) or GetItemInfo
   if not f then return end
@@ -75,13 +75,13 @@ local function infoObjet(id)
   if nom then return {nom = nom, lien = lien, qualite = qualite, icone = icone, marchand = marchand or 0, classe = classe} end
 end
 
--- La valeur d'un objet : {mv, liq (vitesse 1 à 3, 0 inconnue), source}.
+-- An item's value: {mv, liq (speed 1 to 3, 0 unknown), source}.
 local function valeur(id)
   local v, vitesse, source = ns.prix(id)
   if v and v > 0 then return {mv = v, liq = vitesse or 0, source = source == "scan" and T.ton_scan or T.site} end
 end
 
--- Sous un prix, pour un objet (pas une marchandise) : les paliers d'Auctionator (prix à l'unité en pc -> écart).
+-- Undercut for an item (not a commodity): Auctionator's steps (unit price in copper -> gap).
 local PALIERS = {{5000000, 10000}, {1000000, 2500}, {200000, 1000}, {50000, 500}, {10000, 200}, {2000, 100}, {500, 5}}
 local function sousLe(prix, commo)
   if commo then return math.max(1, prix - 1) end
@@ -100,9 +100,9 @@ local function arrondir(c, commo)
   return c
 end
 
--- Les objets à proposer. Avec RottenPlanner, sa décision (il connaît quêtes, métiers du compte, mule) ; sans lui :
--- non lié, ni gardé, qui se vend (ou de l'équipement vert et mieux) et rapporte plus à l'HV qu'au marchand.
-local CLASSES = {[2] = true, [3] = true, [4] = true, [7] = true, [9] = true, [15] = true}   -- arme, gemme, armure, artisanat, recette, divers
+-- Items to suggest. With RottenPlanner, its decision (it knows quests, the account's professions, the mule); without
+-- it: not bound, not kept, sells (or green and better gear) and earns more at the AH than at a vendor.
+local CLASSES = {[2] = true, [3] = true, [4] = true, [7] = true, [9] = true, [15] = true}   -- weapon, gem, armor, trade goods, recipe, misc
 local function aVendreALHV(sac, place, info)
   local rp = rawget(_G, "RottenPlanner")
   if rp and rp.decider and rp.contexteVente then
@@ -144,8 +144,8 @@ local function plancher(e)
   return math.ceil(bas), p
 end
 
--- Le prix final d'après les enchères des autres vendeurs (prix à l'unité, du moins cher au plus cher ; nil : pas de
--- réponse de l'HV ; liste vide : aucune enchère).
+-- The final price from other sellers' auctions (unit prices, cheapest first; nil: no answer from
+-- the AH; empty list: no auctions).
 function ns.fixerPrix(e, autres)
   local bas, p = plancher(e)
   local ref = p and p.mv or bas
@@ -238,7 +238,7 @@ function ForeverGold_Passer()
   if panneau and panneau:IsShown() and courant then allerA(idx + 1) end
 end
 
--- « Marchand » et « Garder » vont dans les listes de RottenPlanner s'il est là (sa vente au marchand s'en sert).
+-- "Vendor" and "Keep" go to RottenPlanner's lists if it's there (its vendor selling uses them).
 local function liste(nom)
   local rp = rawget(_G, "RottenPlanner")
   if rp and rp.liste then return rp.liste(nom) end
@@ -269,7 +269,7 @@ local function depotPour(e, loc, n, h)
   return ok and tonumber(d) or nil
 end
 
--- La durée : se vend bien : 8 h ; lent, rare ou inconnu : 24 h, sauf si le dépôt de 24 h mange plus de 30 % du gain.
+-- Duration: sells well: 8 h; slow, rare or unknown: 24 h, unless the 24 h deposit eats more than 30% of the profit.
 local function choisirDuree(e, loc, n, gain)
   local v = reglages()
   if DUREES[v.duree] then return v.duree, depotPour(e, loc, n, v.duree), T.main end
@@ -380,7 +380,7 @@ end
 
 majPanneau = function()
   if not panneau then return end
-  -- Sous le panneau du scan, sinon à droite de l'HV.
+  -- Below the scan panel, otherwise to the right of the AH.
   panneau:ClearAllPoints()
   if ForeverGoldPanneau and ForeverGoldPanneau:IsShown() then
     panneau:SetPoint("TOPLEFT", ForeverGoldPanneau, "BOTTOMLEFT", 0, -6)
@@ -434,14 +434,14 @@ function ns.ouvrirVente()
   panneau:Show()
   allerA(1)
 end
-ns.fileVente = function() return file end      -- pour les tests
+ns.fileVente = function() return file end      -- for tests
 
--- Actif par défaut ; RottenPlanner n'ouvre plus son panneau tant que celui-ci est actif.
+-- On by default; RottenPlanner doesn't open its panel while this one is active.
 ns.sur("ADDON_LOADED", function(nom)
   if nom ~= ADDON then return end
   ForeverGold = ForeverGold or {}
   ForeverGold.venteHV = reglages().actif
-  ForeverGold.fileVente = ns.fileVente        -- lecture seule, pour les tests
+  ForeverGold.fileVente = ns.fileVente        -- read only, for tests
 end)
 ns.sur("AUCTION_HOUSE_SHOW", function()
   if reglages().actif then C_Timer.After(0.6, ns.ouvrirVente) end

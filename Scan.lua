@@ -1,25 +1,25 @@
--- Forever Gold : le scan de l'hôtel des ventes.
--- À l'ouverture de l'hôtel des ventes, un scan complet (C_AuctionHouse.ReplicateItems : toutes les annonces d'un coup,
--- une fois toutes les 15 minutes au plus, c'est le serveur qui le limite), lu par petits morceaux à chaque image pour
--- que le jeu ne gèle pas (des dizaines de milliers d'annonces). Par objet : le prix unitaire le plus bas, le prix
--- « typique » (celui sous lequel sont les 20 % les moins chers des exemplaires en vente), la quantité et le nombre
--- d'annonces. Le scan est rangé dans ForeverGoldDB.scans, que le jeu n'écrit sur le disque qu'au /reload ou à la
--- déconnexion. Rien n'est jamais posté, acheté ni annulé ; les noms des vendeurs ne sont pas lus.
+-- Forever Gold: the auction house scan.
+-- When the auction house opens, a full scan (C_AuctionHouse.ReplicateItems: every auction at once, at most once
+-- every 15 minutes, a server limit), read in small chunks each frame so the game doesn't freeze
+-- (tens of thousands of auctions). Per item: the lowest unit price, the "typical" price (the one below which
+-- sit the cheapest 20% of copies on sale), the quantity and the number
+-- of auctions. The scan is stored in ForeverGoldDB.scans, which the game only writes to disk on /reload or
+-- logout. Nothing is ever posted, bought or cancelled; seller names are not read.
 local ADDON, ns = ...
 
-local ATTENTE = 15 * 60          -- secondes entre deux scans complets, pour tout le compte (limite du serveur)
-local RECENT = 4 * 3600          -- un hôtel des ventes scanné depuis moins de 4 h n'est pas rescanné tout seul (demande de
-                                 -- Dania, 04/12/2026 : pas un scan à chaque passage à l'HV) ; /fg scan le refait
-local REPONSE_MAX = 45           -- secondes pour que le serveur envoie la liste, sinon il a refusé (les scans réussis
-                                 -- ont tous répondu bien avant)
--- Le serveur envoie la liste par morceaux (le premier a fait 11 264 lignes en jeu) : en 0.2.2 la lecture partait au
--- premier morceau et s'arrêtait là. Une liste trouvée sans événement n'est prise que si sa taille n'a plus bougé depuis
--- STABLE secondes ; pendant la lecture, la taille est suivie (elle peut encore grandir) ; et le scan n'est terminé que
--- quand elle n'a plus grandi depuis FIN_STABLE secondes.
+local ATTENTE = 15 * 60          -- seconds between two full scans, for the whole account (server limit)
+local RECENT = 4 * 3600          -- an auction house scanned less than 4 h ago isn't scanned again on its own (no scan
+                                 -- every time the player visits the AH); /fg scan does it anyway
+local REPONSE_MAX = 45           -- seconds for the server to send the list, otherwise it refused (successful scans
+                                 -- all answered well before)
+-- The server sends the list in chunks (the first one was 11,264 rows in game): in 0.2.2 reading started on the
+-- first chunk and stopped there. A list found without the event is only taken once its size hasn't changed for
+-- STABLE seconds; while reading, the size is followed (it can still grow); and the scan is only done
+-- once it hasn't grown for FIN_STABLE seconds.
 local STABLE = 5
 local FIN_STABLE = 3
-local BUDGET_OUVERT = 6          -- ms de lecture par image, hôtel des ventes ouvert (le joueur s'en sert)
-local BUDGET_FERME = 25          -- ... et fermé : finir avant que la liste ne disparaisse
+local BUDGET_OUVERT = 6          -- ms of reading per frame, auction house open (the player is using it)
+local BUDGET_FERME = 25          -- ... and closed: finish before the list goes away
 local SCANS_GARDES = 6
 local TYPIQUE = 0.20
 
@@ -33,11 +33,11 @@ local function nombre(n)
   return BreakUpLargeNumbers and BreakUpLargeNumbers(n) or tostring(n)
 end
 
--- De quoi retrouver le marché après coup si le jeu n'a pas su le dire (C_GameRules absent, par exemple) : le numéro
--- du serveur tiré de l'identifiant du perso (« Player-6926-… »), la région et les règles lues. Rien de personnel.
--- L'attente de 15 min vaut pour tout le compte, quel que soit le royaume ou le perso (choix de Dania le 03/12/2026 :
--- en jeu, un royaume RP pas scanné depuis longtemps a été refusé 11 min après un scan sur un autre royaume ; par
--- royaume, l'addon faisait des demandes que le serveur refuse).
+-- What's needed to find the market afterwards if the game couldn't tell (no C_GameRules, for example): the
+-- server number from the character's GUID ("Player-6926-..."), the region and the rules read. Nothing personal.
+-- The 15-min wait applies to the whole account, whatever the realm or character (in game, an RP realm not
+-- scanned for a long time was refused 11 min after a scan on another realm; with one wait per
+-- realm, the addon made requests the server refuses).
 local function hotel()
   return "compte"
 end
@@ -47,7 +47,7 @@ local function diagnostic()
   return tonumber(guid:match("^Player%-(%d+)%-")), ns.region(), ns.regles()
 end
 
--- Le résumé d'un objet : « id,min,typique,quantité,annonces ».
+-- An item's summary: "id,min,typical,quantity,auctions".
 function ns.resumer(id, unites, nombres)
   local ordre = {}
   local total = 0
@@ -81,9 +81,9 @@ local function finir(partiel)
                             donnees = table.concat(morceaux, ";")})
     while #db.scans > SCANS_GARDES do table.remove(db.scans, 1) end
   end
-  if not partiel and objets > 0 and ns.scanTermine then ns.scanTermine(scan.marche) end   -- ses prix servent tout de suite
+  if not partiel and objets > 0 and ns.scanTermine then ns.scanTermine(scan.marche) end   -- its prices are used right away
   if partiel then
-    db.scansPar[scan.hotel] = nil      -- on n'a pas eu un scan entier : il sera retenté à la prochaine ouverture
+    db.scansPar[scan.hotel] = nil      -- not a whole scan: it will be retried next time the AH opens
     ns.dire(ns.T.scan_partiel:format(scan.lues, scan.total))
   else
     ns.dire(ns.T.scan_fini:format(objets, scan.lues, ns.SITE))
@@ -98,8 +98,8 @@ local function finir(partiel)
   scan.etat, scan.objets = "repos", nil
 end
 
--- Une annonce : (nom, icône, nombre, qualité, utilisable, niveau, type de niveau, enchère mini, incrément, achat
--- immédiat, enchère, meilleur enchérisseur, son nom complet, vendeur, son nom complet, état, objet, tout connu).
+-- An auction: (name, icon, count, quality, usable, level, level type, min bid, increment, buyout,
+-- bid, highest bidder, its full name, seller, its full name, status, item, all known).
 local function lire(i)
   local _, _, nombre, _, _, _, _, _, _, achat, _, _, _, _, _, _, id = C_AuctionHouse.GetReplicateItemInfo(i)
   if not id then return false end
@@ -118,7 +118,7 @@ end
 lecteur:SetScript("OnUpdate", function()
   local taille = C_AuctionHouse.GetNumReplicateItems() or 0
   if taille > scan.total then
-    scan.total, scan.grandi = taille, GetTime()      -- un morceau de plus est arrivé
+    scan.total, scan.grandi = taille, GetTime()      -- one more chunk arrived
   end
   local fin = debugprofilestop() + (ouvert and BUDGET_OUVERT or BUDGET_FERME)
   while scan.i < scan.total and debugprofilestop() < fin do
@@ -126,7 +126,7 @@ lecteur:SetScript("OnUpdate", function()
       scan.lues, scan.vides = scan.lues + 1, 0
     else
       scan.vides = scan.vides + 1
-      if scan.vides > 500 then return finir(true) end   -- la liste a disparu (fenêtre fermée trop tôt)
+      if scan.vides > 500 then return finir(true) end   -- the list is gone (window closed too early)
     end
     scan.i = scan.i + 1
   end
@@ -136,11 +136,11 @@ lecteur:SetScript("OnUpdate", function()
     ns.panneau({texte = ns.T.p_lecture:format(nombre(scan.i), nombre(scan.total)), valeur = pour,
                 bas = ouvert and ns.T.p_lecture_bas or ns.T.p_lecture_ferme})
   end
-  -- Tout est lu : on attend encore FIN_STABLE secondes sans nouveau morceau avant de dire « terminé ».
+  -- Everything is read: wait FIN_STABLE more seconds without a new chunk before saying "done".
   if scan.i >= scan.total and GetTime() - scan.grandi >= FIN_STABLE then finir(scan.lues < scan.total * 0.95) end
 end)
 
--- La liste est là : on commence la lecture.
+-- The list is here: start reading.
 local function commencer(total)
   if scan.veille then scan.veille:Cancel(); scan.veille = nil end
   scan.etat, scan.total, scan.i, scan.lues, scan.vides, scan.pour = "lecture", total, 0, 0, 0, nil
@@ -149,16 +149,16 @@ local function commencer(total)
   lecteur:Show()
 end
 
--- Chaque seconde pendant la demande : le temps écoulé dans le panneau, la liste si elle est arrivée sans que
--- l'événement ne vienne, et au bout de REPONSE_MAX secondes sans liste, le refus du serveur (sa limite peut couvrir
--- tout le compte) : on garde alors l'attente de 15 min sur cet hôtel des ventes au lieu de redemander à chaque ouverture.
+-- Every second during the request: the elapsed time in the panel, the list if it arrived without
+-- the event, and after REPONSE_MAX seconds without a list, the server's refusal (its limit can cover
+-- the whole account): the 15-min wait is then kept instead of asking again at every opening.
 local function veiller()
   if scan.etat ~= "attente" then
     if scan.veille then scan.veille:Cancel(); scan.veille = nil end
     return
   end
-  -- Une liste trouvée sans événement n'est prise que si elle a changé depuis la demande (jamais celle d'avant) et si
-  -- sa taille n'a plus bougé depuis STABLE secondes (le serveur l'envoie par morceaux).
+  -- A list found without the event is only taken if it changed since the request (never the previous one) and if
+  -- its size hasn't moved for STABLE seconds (the server sends it in chunks).
   local total = C_AuctionHouse.GetNumReplicateItems and C_AuctionHouse.GetNumReplicateItems() or 0
   if total ~= scan.vue then scan.vue, scan.vueDepuis = total, GetTime() end
   if total > 0 and total ~= scan.avant and GetTime() - scan.vueDepuis >= STABLE then return commencer(total) end
@@ -172,7 +172,7 @@ local function veiller()
   ns.panneau({texte = ns.T.p_demande .. " " .. ecoule .. " s", valeur = 0, bas = ns.T.p_demande_bas})
 end
 
--- Le dernier scan complet de CET hôtel des ventes (même royaume, même camp ou HV neutre) depuis moins de RECENT.
+-- The last full scan of THIS auction house (same realm, same faction or neutral AH) less than RECENT ago.
 local function scanRecent()
   local marche, serveur = ns.marche(), diagnostic()
   if not marche or not serveur then return end
@@ -225,15 +225,15 @@ ns.sur("AUCTION_HOUSE_SHOW", function()
 end)
 ns.sur("AUCTION_HOUSE_CLOSED", function() ouvert = false end)
 
--- /fg scan : refaire le scan maintenant, même si cet hôtel des ventes a été scanné il y a moins de 4 h (la limite de
--- 15 min du jeu reste).
+-- /fg scan: scan again now, even if this auction house was scanned less than 4 h ago (the game's
+-- 15-min limit still applies).
 function ns.scanForce()
   if not ouvert then return ns.dire(ns.T.ouvre_hv) end
   if scan.etat ~= "repos" then return ns.dire(ns.T.scan_en_cours) end
   tenter(true)
 end
 
--- La liste arrive (l'événement peut venir plusieurs fois) : on commence la lecture à la première liste non vide.
+-- The list arrives (the event can fire several times): reading starts on the first non-empty list.
 ns.sur("REPLICATE_ITEM_LIST_UPDATE", function()
   if scan.etat ~= "attente" then return end
   local total = C_AuctionHouse.GetNumReplicateItems() or 0

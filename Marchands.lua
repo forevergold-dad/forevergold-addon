@@ -1,19 +1,19 @@
--- Forever Gold : ce que vendent les marchands, au vrai prix du serveur Forever. Les fichiers du client donnent un prix
--- d'achat, mais pas forcément celui que demande le serveur, et la liste des marchands de WoW Classic n'est pas celle
--- de Forever (un joueur l'a signalé le 03/12/2026). À chaque ouverture d'un marchand : chaque objet vendu contre de
--- l'or, son prix, la taille du lot et le stock limité éventuel. Envoyé avec les scans ; le site s'en sert à la place
--- des fichiers du jeu. Le PNJ n'est connu que par son numéro ; rien sur le joueur.
+-- Forever Gold: what vendors sell, at the Forever server's real price. The client files give a buy price, but not
+-- necessarily the one the server asks, and WoW Classic's vendor lists are not Forever's (a player reported it on
+-- 03/12/2026). Each time a vendor is opened: every item sold for gold, its price, stack size and limited stock if
+-- any. Sent with the scans; the site uses it instead of the game files.
+-- The NPC is only known by its ID; nothing about the player.
 local ADDON, ns = ...
 
-local GARDES = 300          -- marchands gardés (le dernier relevé de chacun)
+local GARDES = 300          -- vendors kept (the latest reading of each)
 
--- (prix du lot en cuivre, taille du lot, stock (-1 : illimité), coût en monnaie spéciale ?)
+-- (stack price in copper, stack size, stock (-1: unlimited), costs a special currency?)
 local function article(i)
   local info = C_MerchantFrame and C_MerchantFrame.GetItemInfo and C_MerchantFrame.GetItemInfo(i)
   if type(info) == "table" then
     return info.price, info.stackCount, info.numAvailable, info.hasExtendedCost or info.extendedCost
   end
-  if GetMerchantItemInfo then   -- l'ancienne fonction, si le client l'a encore
+  if GetMerchantItemInfo then   -- the old function, if the client still has it
     local _, _, prix, lot, dispo, _, _, special = GetMerchantItemInfo(i)
     return prix, lot, dispo, special
   end
@@ -36,7 +36,7 @@ local function releve()
   local db = ns.db
   db.marchands = db.marchands or {}
   db.marchands[pnj] = {t = GetServerTime(), region = ns.region(), objets = table.concat(lignes, ";")}
-  -- Les plus anciens partent au-delà de GARDES marchands.
+  -- The oldest go beyond GARDES vendors.
   local tous = {}
   for id, m in pairs(db.marchands) do tous[#tous + 1] = {id, m.t or 0} end
   if #tous > GARDES then
@@ -45,10 +45,10 @@ local function releve()
   end
 end
 
--- Ce que les marchands RACHÈTENT : le prix de vente au marchand des fichiers du jeu n'est peut-être pas celui que paie
--- le serveur Forever (demande de Dania, 04/12/2026). Le vrai prix se lit dans la liste de rachat du marchand (les
--- objets que le joueur vient de vendre, avec ce qu'il en a reçu) : {objet = {p = prix unitaire payé, c = prix des
--- fichiers du jeu, t, r = région}}. Le site compare les deux.
+-- What vendors BUY: the vendor sell price in the game files may not be what the Forever server pays
+-- (added on 04/12/2026). The real price is in the vendor's buyback list (the items the player just
+-- sold, with what they got for them): {item = {p = unit price paid, c = price in the game
+-- files, t, r = region}}. The site compares the two.
 local RACHATS_GARDES = 3000
 
 local function idDuLien(lien)
@@ -81,8 +81,8 @@ local function releveRachats()
 end
 ns.releveRachats = releveRachats
 
--- La liste du marchand arrive juste après l'ouverture : on la lit un instant plus tard. La liste de rachat change à
--- chaque vente (MERCHANT_UPDATE).
+-- The vendor's list arrives just after opening: it is read a moment later. The buyback list changes with
+-- each sale (MERCHANT_UPDATE).
 ns.sur("MERCHANT_SHOW", function()
   C_Timer.After(0.5, releve)
   C_Timer.After(0.5, releveRachats)

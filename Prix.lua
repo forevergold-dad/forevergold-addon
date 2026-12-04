@@ -1,16 +1,16 @@
--- Forever Gold : les prix de l'hôtel des ventes du marché du perso, d'abord ceux de SON dernier scan (ce qu'il trouve
--- vraiment à son HV, sans attendre de synchro), sinon ceux du site (ForeverGold_Data.lua, déposé par la commande
--- d'installation) : choix de Dania, 03/12/2026.
---   ForeverGoldData = {v = 1, date = "...", marches = {["eu/rp/horde/faction"] = {maj = "...", prix = "id,valeur,vitesse;..."}}}
--- Valeur en cuivre ; vitesse de 1 (se vend rarement) à 3 (se vend bien), 0 si inconnue (le scan ne la connaît pas :
--- on prend celle du site). Seul le marché du perso est déplié en tables (quelques milliers d'objets).
+-- Forever Gold: auction house prices on the character's market, first from THEIR last scan (what they really find
+-- at their AH, no sync needed), otherwise from the site (ForeverGold_Data.lua, written by the install command).
+-- Decided on 03/12/2026.
+--   ForeverGoldData = {v = 1, date = "...", marches = {["eu/rp/horde/faction"] = {maj = "...", prix = "id,value,speed;..."}}}
+-- Value in copper; speed from 1 (rarely sells) to 3 (sells well), 0 if unknown (a scan doesn't know it: the
+-- site's is used). Only the character's market is unpacked into tables (a few thousand items).
 local ADDON, ns = ...
 
-local SCAN_VALABLE = 3 * 24 * 3600     -- au-delà, un scan du joueur est trop vieux : le site prend le relais
+local SCAN_VALABLE = 3 * 24 * 3600     -- beyond this, the player's scan is too old: the site takes over
 
 local site, scan, marcheCharge, scanQuand = {}, {}, nil, nil
 
--- Le dernier scan complet du joueur sur ce marché, s'il n'est pas trop vieux.
+-- The player's last full scan on this market, if it isn't too old.
 local function chargerScan(cle)
   scan, scanQuand = {}, nil
   local scans = ns.db and ns.db.scans or {}
@@ -39,12 +39,12 @@ function ns.chargerPrix(cle)
   chargerScan(cle)
 end
 
--- Un nouveau scan terminé sur le marché chargé : ses prix servent tout de suite.
+-- A new scan finished on the loaded market: its prices are used right away.
 function ns.scanTermine(cle)
   if cle and cle == marcheCharge then chargerScan(cle) end
 end
 
--- (valeur en cuivre, vitesse, source « scan » ou « site », heure du scan, prix le plus bas) d'un objet, ou nil.
+-- (value in copper, speed, source "scan" or "site", scan time, lowest price) of an item, or nil.
 function ns.prix(id)
   if not id then return end
   local s, w = scan[id], site[id]
@@ -61,6 +61,6 @@ function ns.datePrix()
   if #morceaux > 0 then return ns.nomMarche(marcheCharge) .. " : " .. table.concat(morceaux, ", ") end
 end
 
--- Pour les autres addons (RottenPlanner pendant la transition) : ForeverGold.prix(objet) donne la même chose.
+-- For other addons (RottenPlanner during the transition): ForeverGold.prix(item) returns the same.
 ForeverGold = ForeverGold or {}
 ForeverGold.prix = function(id) return ns.prix(id) end

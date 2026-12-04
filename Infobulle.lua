@@ -1,5 +1,5 @@
--- Forever Gold : le prix de l'hôtel des ventes du marché du perso dans l'infobulle des objets, avec sa vitesse de
--- vente et le prix chez le marchand (pour une pile : le total, et l'unité entre parenthèses).
+-- Forever Gold: the auction house price on the character's market in item tooltips, with how fast it sells and
+-- the vendor price (for a stack: the total, and the unit price in brackets).
 local ADDON, ns = ...
 
 local function argent(cuivre)
@@ -24,12 +24,12 @@ function ns.lignesPrix(id, nombre)
     local texte = argent(valeur * nombre) .. (nombre > 1 and ("  (" .. argent(valeur) .. ")") or "")
     local vente = ns.T.vente[vitesse or 0]
     lignes[#lignes + 1] = {ns.T.hv .. (vente and (" " .. VITESSES[vitesse] .. vente .. "|r") or ""), texte}
-    -- D'où vient ce prix : le dernier scan du joueur (et le moins cher vu), ou le site.
+    -- Where this price comes from: the player's last scan (and the cheapest seen), or the site.
     local origine = source == "scan" and ns.T.src_scan:format(depuis(quand)) or ns.T.src_site
     if source == "scan" and mini and mini < valeur then origine = origine .. " · " .. ns.T.le_moins_cher:format(argent(mini)) end
     lignes[#lignes + 1] = {"|cff999999" .. origine .. "|r"}
   end
-  -- Le client Forever n'a plus GetItemInfo en global (rangé dans C_Item, comme le WoW moderne) : erreur en jeu le 03/12/2026.
+  -- The Forever client no longer has a global GetItemInfo (moved to C_Item, as in modern WoW): in-game error on 03/12/2026.
   local infos = (C_Item and C_Item.GetItemInfo) or GetItemInfo
   local marchand = infos and select(11, infos(id))
   if marchand and marchand > 0 then
@@ -59,7 +59,7 @@ local function nombreSurvole(infobulle)
   end
 end
 
--- Les clients récents passent par TooltipDataProcessor, les plus anciens par OnTooltipSetItem.
+-- Recent clients go through TooltipDataProcessor, older ones through OnTooltipSetItem.
 for _, infobulle in ipairs({GameTooltip, ItemRefTooltip}) do
   if infobulle then infobulle:HookScript("OnTooltipCleared", function(self) self.foreverGoldFait = nil end) end
 end

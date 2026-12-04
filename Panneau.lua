@@ -1,5 +1,5 @@
--- Forever Gold : le petit panneau accroché à droite de la fenêtre de l'hôtel des ventes. Il montre le marché, l'état
--- du scan (attente, demande, lecture avec sa barre de progression, terminé) et ce qu'il faut faire ensuite.
+-- Forever Gold: the small panel docked to the right of the auction house window. It shows the market, the scan
+-- status (waiting, request, reading with its progress bar, done) and what to do next.
 local ADDON, ns = ...
 
 local LARGEUR = 240
@@ -23,7 +23,7 @@ local function creer()
   f.titre = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   f.titre:SetPoint("TOPLEFT", 12, -10)
   f.titre:SetText("|cffe6b85cForever Gold|r")
-  -- Le marché sur sa propre ligne (à côté du titre, il le chevauchait avec les polices du jeu).
+  -- The market on its own line (next to the title, it overlapped it with the game fonts).
   f.marche = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   f.marche:SetPoint("TOPLEFT", 12, -28)
   f.marche:SetTextColor(0.75, 0.75, 0.75)
@@ -48,7 +48,7 @@ local function creer()
   return f
 end
 
--- etat : {texte, couleur, valeur (0 à 100, nil = pas de barre), bas, basCouleur}
+-- state: {texte, couleur, valeur (0 to 100, nil = no bar), bas, basCouleur}
 function ns.panneau(etat)
   panneau = panneau or creer()
   if not panneau then return end
@@ -66,8 +66,8 @@ function ns.panneau(etat)
   local b = COULEURS[etat.basCouleur or "doux"]
   panneau.bas:SetText(etat.bas or "")
   panneau.bas:SetTextColor(b[1], b[2], b[3])
-  -- Chaque ligne sous la précédente, et le panneau à la hauteur de ce qu'il contient (un texte sur deux lignes ne
-  -- déborde plus).
+  -- Each line below the previous one, and the panel as tall as its content (a text on two lines no longer
+  -- overflows).
   panneau.bas:ClearAllPoints()
   panneau.bas:SetPoint("TOPLEFT", etat.valeur and panneau.barre or panneau.etat, "BOTTOMLEFT", 0, -8)
   local function haut(texte) return texte.GetStringHeight and texte:GetStringHeight() or 14 end
@@ -75,7 +75,7 @@ function ns.panneau(etat)
   panneau:Show()
 end
 
--- Le dernier scan, pour la ligne du bas : « Dernier scan 14:32 · 4 812 objets ».
+-- The last scan, for the bottom line: "Last scan 14:32 · 4,812 items".
 function ns.resumeDernier()
   local d = ns.db and ns.db.scans[#ns.db.scans]
   if not d then return ns.T.p_jamais end

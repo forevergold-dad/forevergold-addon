@@ -1,3 +1,3 @@
--- Les prix de Forever Gold, écrits ici par l'appli de synchronisation (Forever Gold Sync) : ne pas modifier.
--- Sans l'appli, ce fichier reste vide et l'addon ne fait que scanner.
+-- Forever Gold prices, written here by the install command: do not edit.
+-- Without it, this file stays empty and the addon only scans.
 ForeverGoldData = nil
