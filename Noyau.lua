@@ -7,7 +7,11 @@ ns.SITE = "forevergold.dad"
 local FR = GetLocale() == "frFR"
 ns.T = FR and {
   nom = "Forever Gold",
-  aide = "/fg : état du scan et des prix  ·  /fg vente on|off : mise en vente aidée à l'HV  ·  /fg marge N",
+  aide = "/fg : état du scan et des prix  ·  /fg scan : refaire le scan maintenant  ·  /fg vente on|off : mise en vente aidée à l'HV  ·  /fg marge N",
+  p_recent = "HV déjà scanné il y a %s",
+  p_recent_bas = "Prochain scan tout seul après %s · /fg scan pour le refaire maintenant",
+  ouvre_hv = "ouvre d'abord l'hôtel des ventes, puis /fg scan",
+  scan_en_cours = "un scan est déjà en cours",
   marche = "Marché",
   inconnu = "inconnu",
   dernier_scan = "Dernier scan",
@@ -40,7 +44,11 @@ ns.T = FR and {
   p_refait = "Nouvel essai à la prochaine ouverture.",
 } or {
   nom = "Forever Gold",
-  aide = "/fg: scan and price status  ·  /fg vente on|off: AH selling helper  ·  /fg marge N",
+  aide = "/fg: scan and price status  ·  /fg scan: scan again now  ·  /fg vente on|off: AH selling helper  ·  /fg marge N",
+  p_recent = "AH already scanned %s ago",
+  p_recent_bas = "Next automatic scan after %s · /fg scan to scan now",
+  ouvre_hv = "open the auction house first, then /fg scan",
+  scan_en_cours = "a scan is already running",
   marche = "Market",
   inconnu = "unknown",
   dernier_scan = "Last scan",
@@ -159,6 +167,7 @@ SLASH_FOREVERGOLD2 = "/forevergold"
 SlashCmdList.FOREVERGOLD = function(texte)
   texte = strtrim((texte or ""):lower())
   if texte == "farm" and ns.farm then return ns.farm() end
+  if texte == "scan" and ns.scanForce then return ns.scanForce() end
   if (texte:match("^vente") or texte:match("^marge")) and ns.commandeVente then return ns.commandeVente(texte) end
   local cle = ns.marche()
   ns.dire(ns.T.aide)

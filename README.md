@@ -44,7 +44,8 @@ You can check all of this: the whole addon is in this repository, a few hundred 
 - **By hand:** download the addon on [forevergold.dad/scan](https://forevergold.dad/scan) and unzip it into
   `World of Warcraft\_forever_\Interface\AddOns`. Send your scans on the same page.
 
-In game: `/fg` shows your market, your last scan and the date of the prices.
+In game: `/fg` shows your market, your last scan and the date of the prices. An auction house you scanned less than
+4 hours ago isn't scanned again on its own; `/fg scan` scans it again right away (still once every 15 minutes at most).
 
 ## Licence
 

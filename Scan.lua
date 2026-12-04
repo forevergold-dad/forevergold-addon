@@ -8,6 +8,8 @@
 local ADDON, ns = ...
 
 local ATTENTE = 15 * 60          -- secondes entre deux scans complets, pour tout le compte (limite du serveur)
+local RECENT = 4 * 3600          -- un hôtel des ventes scanné depuis moins de 4 h n'est pas rescanné tout seul (demande de
+                                 -- Dania, 04/12/2026 : pas un scan à chaque passage à l'HV) ; /fg scan le refait
 local REPONSE_MAX = 45           -- secondes pour que le serveur envoie la liste, sinon il a refusé (les scans réussis
                                  -- ont tous répondu bien avant)
 -- Le serveur envoie la liste par morceaux (le premier a fait 11 264 lignes en jeu) : en 0.2.2 la lecture partait au
@@ -170,8 +172,32 @@ local function veiller()
   ns.panneau({texte = ns.T.p_demande .. " " .. ecoule .. " s", valeur = 0, bas = ns.T.p_demande_bas})
 end
 
-local function tenter()
+-- Le dernier scan complet de CET hôtel des ventes (même royaume, même camp ou HV neutre) depuis moins de RECENT.
+local function scanRecent()
+  local marche, serveur = ns.marche(), diagnostic()
+  if not marche or not serveur then return end
+  local scans = ns.db.scans
+  for k = #scans, 1, -1 do
+    local s = scans[k]
+    if s.marche == marche and s.serveur == serveur and not s.partiel and GetServerTime() - (s.t or 0) < RECENT then
+      return s
+    end
+  end
+end
+
+local function duree(secondes)
+  local minutes = math.max(1, math.floor(secondes / 60))
+  if minutes < 60 then return minutes .. " min" end
+  return string.format("%dh%02d", math.floor(minutes / 60), minutes % 60)
+end
+
+local function tenter(force)
   if scan.etat ~= "repos" or not C_AuctionHouse or not C_AuctionHouse.ReplicateItems then return end
+  local recent = not force and scanRecent()
+  if recent then
+    return ns.panneau({texte = ns.COCHE .. ns.T.p_recent:format(duree(GetServerTime() - recent.t)),
+                       bas = ns.T.p_recent_bas:format(date("%H:%M", recent.t + RECENT)), basCouleur = "normal"})
+  end
   local cle = hotel()
   local reste = (ns.db.scansPar[cle] or 0) + ATTENTE - GetServerTime()
   if reste > 0 then
@@ -198,6 +224,14 @@ ns.sur("AUCTION_HOUSE_SHOW", function()
   end
 end)
 ns.sur("AUCTION_HOUSE_CLOSED", function() ouvert = false end)
+
+-- /fg scan : refaire le scan maintenant, même si cet hôtel des ventes a été scanné il y a moins de 4 h (la limite de
+-- 15 min du jeu reste).
+function ns.scanForce()
+  if not ouvert then return ns.dire(ns.T.ouvre_hv) end
+  if scan.etat ~= "repos" then return ns.dire(ns.T.scan_en_cours) end
+  tenter(true)
+end
 
 -- La liste arrive (l'événement peut venir plusieurs fois) : on commence la lecture à la première liste non vide.
 ns.sur("REPLICATE_ITEM_LIST_UPDATE", function()
