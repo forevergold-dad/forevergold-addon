@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.4
+- When an update adds new files, the installer and the addon now tell you to restart the game: WoW only lists an
+  addon's files at startup, so /reload can't load them ("Error loading ...VenteHV.lua").
+
 ## 0.4.3
 - Scans now carry the addon's real version (it was stuck at 0.4.0).
 - All code comments are in English.

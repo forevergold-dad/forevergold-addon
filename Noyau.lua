@@ -10,6 +10,7 @@ local FR = GetLocale() == "frFR"
 ns.T = FR and {
   nom = "Forever Gold",
   aide = "/fg : état du scan et des prix  ·  /fg scan : refaire le scan maintenant  ·  /fg vente on|off : mise en vente aidée à l'HV  ·  /fg marge N",
+  incomplet = "mise à jour pas encore chargée : quitte complètement le jeu et relance-le (/reload ne suffit pas pour les nouveaux fichiers).",
   p_recent = "HV déjà scanné il y a %s",
   p_recent_bas = "Prochain scan tout seul après %s · /fg scan pour le refaire maintenant",
   ouvre_hv = "ouvre d'abord l'hôtel des ventes, puis /fg scan",
@@ -47,6 +48,7 @@ ns.T = FR and {
 } or {
   nom = "Forever Gold",
   aide = "/fg: scan and price status  ·  /fg scan: scan again now  ·  /fg vente on|off: AH selling helper  ·  /fg marge N",
+  incomplet = "update not fully loaded: quit the game completely and start it again (/reload can't load new files).",
   p_recent = "AH already scanned %s ago",
   p_recent_bas = "Next automatic scan after %s · /fg scan to scan now",
   ouvre_hv = "open the auction house first, then /fg scan",
@@ -156,6 +158,11 @@ ns.sur("ADDON_LOADED", function(nom)
   db.scansPar = db.scansPar or {}    -- time of the last full scan, per auction house ("server/faction")
   db.dernierScan = nil               -- before 0.2.1: a single wait for the whole account
   ns.db = db
+  -- All files are loaded by now. One missing means it was added by an update while the game was running: the game only
+  -- lists an addon's files when it starts, so /reload can't load it.
+  if not (ns.panneau and ns.scanForce and ns.releveRachats and ns.chargerPrix and ns.commandeVente) then
+    ns.dire("|cffff6060" .. ns.T.incomplet .. "|r")
+  end
 end)
 
 ns.sur("PLAYER_ENTERING_WORLD", function()

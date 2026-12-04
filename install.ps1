@@ -72,10 +72,16 @@
         New-Item -ItemType Directory -Force -Path $AddOns | Out-Null
         $Zip = Join-Path $env:TEMP 'ForeverGold.zip'
         Invoke-WebRequest -UseBasicParsing -Uri "$Adresse/api/scans/ForeverGold.zip" -OutFile $Zip
+        # The game only lists an addon's files when it starts: a file added by an update can't be loaded after a /reload
+        # ("Error loading ...VenteHV.lua" in game on 04/12/2026). Then the game has to be restarted.
+        $Avant = @(if (Test-Path $Addon) { Get-ChildItem $Addon -File | ForEach-Object { $_.Name } })
         if (Test-Path $Addon) { Remove-Item -Recurse -Force $Addon }
         Expand-Archive -Path $Zip -DestinationPath $AddOns -Force
         Remove-Item -Force $Zip
-        if ($Installee) { Write-Host "  Addon updated: $Installee -> $Derniere. In game: /reload." -ForegroundColor Green }
+        $Nouveaux = @(Get-ChildItem $Addon -File | Where-Object { $_.Extension -in '.lua', '.xml' -and $Avant -notcontains $_.Name })
+        if ($Installee -and $Nouveaux.Count -gt 0) {
+            Write-Host "  Addon updated: $Installee -> $Derniere. This update adds new files: quit WoW completely and start it again (/reload is not enough)." -ForegroundColor Yellow
+        } elseif ($Installee) { Write-Host "  Addon updated: $Installee -> $Derniere. In game: /reload." -ForegroundColor Green }
         else { Write-Host "  Addon installed ($Derniere). In game: /reload, then open the auction house to scan it." -ForegroundColor Green }
     }
 
