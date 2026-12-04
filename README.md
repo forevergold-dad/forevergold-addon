@@ -16,6 +16,8 @@ RP-PvP realms, which other tools barely cover.
 - When you open a vendor, it notes what the vendor sells for gold: item, price, stack size and limited stock. Forever's
   vendors don't always match the game files, so this keeps vendor prices on the site true to the game. Only the
   vendor's NPC number is kept, nothing about you.
+- When you sell items to a vendor, it notes what the vendor actually paid you for each one (from the buyback tab), so
+  the site can check its vendor sell prices against what Forever's servers really pay.
 - A small panel next to the AH window shows the scan progress.
 - AH selling helper: at the auction house, a second panel suggests items to sell one by one, with a price just under
   the cheapest other seller (dumped auctions below a floor are ignored). Nothing is ever posted without your click or

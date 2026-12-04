@@ -102,8 +102,14 @@
                 -Headers @{ 'X-FG-Cle' = $Reglages.cle; 'X-FG-Pseudo' = [uri]::EscapeDataString([string]$Reglages.nom) }
             if ($Reponse.acceptes -gt 0) {
                 Write-Host "  Scans sent$($Lequel): $($Reponse.acceptes) new, $($Reponse.deja) already received. $Merci" -ForegroundColor Green
-            } else {
+            } elseif ($Reponse.deja -gt 0) {
                 Write-Host "  Scans$($Lequel): nothing new ($($Reponse.deja) already received)."
+            } else {
+                # Le fichier n'a pas encore de scan (le 03/12/2026, un joueur a relancé 8 fois sans comprendre).
+                Write-Host "  No auction house scan in this file yet$($Lequel): open the auction house, wait for ""scan done"", then /reload (or log out) and run this again."
+            }
+            if ($Reponse.marchands -gt 0 -or $Reponse.rachats -gt 0) {
+                Write-Host "  Vendor prices sent: $([int]$Reponse.marchands) vendor lists, $([int]$Reponse.rachats) sell prices. $Merci" -ForegroundColor Green
             }
             if ($Reponse.refuses.Count -gt 0) { Write-Host "  Rejected: $($Reponse.refuses -join ', ')" -ForegroundColor DarkYellow }
         } catch {

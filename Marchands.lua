@@ -45,7 +45,48 @@ local function releve()
   end
 end
 
--- La liste du marchand arrive juste après l'ouverture : on la lit un instant plus tard.
+-- Ce que les marchands RACHÈTENT : le prix de vente au marchand des fichiers du jeu n'est peut-être pas celui que paie
+-- le serveur Forever (demande de Dania, 04/12/2026). Le vrai prix se lit dans la liste de rachat du marchand (les
+-- objets que le joueur vient de vendre, avec ce qu'il en a reçu) : {objet = {p = prix unitaire payé, c = prix des
+-- fichiers du jeu, t, r = région}}. Le site compare les deux.
+local RACHATS_GARDES = 3000
+
+local function idDuLien(lien)
+  return tonumber((lien or ""):match("item:(%d+)"))
+end
+
+local function releveRachats()
+  local nombre = GetNumBuybackItems and GetNumBuybackItems() or 0
+  if nombre == 0 then return end
+  local db = ns.db
+  db.rachats = db.rachats or {}
+  local maintenant, region, ajoutes = GetServerTime(), ns.region(), 0
+  for i = 1, nombre do
+    local objet = idDuLien(GetBuybackItemLink and GetBuybackItemLink(i))
+    local _, _, prix, quantite = GetBuybackItemInfo(i)
+    if objet and prix and prix > 0 and (quantite or 0) > 0 then
+      local fichiers = select(11, C_Item.GetItemInfo(objet))
+      local avant = db.rachats[objet]
+      if not avant then ajoutes = ajoutes + 1 end
+      db.rachats[objet] = {p = math.floor(prix / quantite + 0.5), c = fichiers or -1, t = maintenant, r = region}
+    end
+  end
+  if ajoutes == 0 then return end
+  local tous = {}
+  for id, r in pairs(db.rachats) do tous[#tous + 1] = {id, r.t or 0} end
+  if #tous > RACHATS_GARDES then
+    table.sort(tous, function(a, b) return a[2] < b[2] end)
+    for k = 1, #tous - RACHATS_GARDES do db.rachats[tous[k][1]] = nil end
+  end
+end
+ns.releveRachats = releveRachats
+
+-- La liste du marchand arrive juste après l'ouverture : on la lit un instant plus tard. La liste de rachat change à
+-- chaque vente (MERCHANT_UPDATE).
 ns.sur("MERCHANT_SHOW", function()
   C_Timer.After(0.5, releve)
+  C_Timer.After(0.5, releveRachats)
+end)
+ns.sur("MERCHANT_UPDATE", function()
+  if MerchantFrame and MerchantFrame:IsShown() then releveRachats() end
 end)
