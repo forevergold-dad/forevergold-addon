@@ -2,10 +2,7 @@
 -- the vendor price (for a stack: the total, and the unit price in brackets).
 local ADDON, ns = ...
 
-local function argent(cuivre)
-  if GetCoinTextureString then return GetCoinTextureString(cuivre) end
-  return string.format("%dg %ds %dc", cuivre / 10000, (cuivre / 100) % 100, cuivre % 100)
-end
+local function argent(c) return ns.argent(c) end
 
 -- Two lines, read at a glance (an addon must be visual, not a book):
 --   [AH icon] AH [speed dot] [scan icon] 12 min          1g 20s (12s)

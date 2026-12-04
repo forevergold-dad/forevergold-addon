@@ -64,11 +64,7 @@ local function reglages()
   return v
 end
 
-local function argent(c)
-  c = math.floor(c or 0)
-  if GetCoinTextureString then return GetCoinTextureString(c) end
-  return string.format("%dg %ds %dc", c / 10000, (c / 100) % 100, c % 100)
-end
+local function argent(c) return ns.argent(c) end
 
 -- (name, link, quality, icon, vendor price, class) of an item.
 local function infoObjet(id)
@@ -162,7 +158,7 @@ function ns.fixerPrix(e, autres)
     if suivie then
       if p and suivie > p.mv * 2 then return arrondir(p.mv * 1.5, e.commo), T.tres_chere end
       local px = math.max(sousLe(suivie, e.commo), math.ceil(bas))
-      local source = T.sous:format(e.commo and "1c" or argent(suivie - px), argent(suivie))
+      local source = T.sous:format(argent(e.commo and 1 or (suivie - px)), argent(suivie))
       if ignorees > 0 then source = source .. T.bradees:format(ignorees) end
       return px, source
     end

@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.4.6
+- Prices show the game's gold, silver and copper coin icons instead of g/s/c letters, without empty parts.
+
 ## 0.4.5
 - AH selling helper: uses your own scan's price when it's less than 2 hours old; otherwise asks the AH live, waits
   while the AH is busy (during the full scan), asks again, and takes a late answer. Fixes "no known price" on items

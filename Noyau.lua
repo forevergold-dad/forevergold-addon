@@ -100,6 +100,22 @@ ns.ICONE = {
   scan = icone("Interface\\Icons\\INV_Misc_Spyglass_03", 12, true),
   site = icone("Interface\\Icons\\INV_Misc_Note_01", 12, true),
 }
+-- Money with the game's coin icons, zero parts left out: 1[gold] 20[silver] rather than "1g 20s 0c". Not
+-- GetCoinTextureString: the Forever client doesn't always have it, and its fallback was plain g/s/c letters.
+local PIECES = {{10000, "Interface\\MoneyFrame\\UI-GoldIcon"}, {100, "Interface\\MoneyFrame\\UI-SilverIcon"},
+                {1, "Interface\\MoneyFrame\\UI-CopperIcon"}}
+function ns.argent(cuivre)
+  local reste = math.max(0, math.floor((cuivre or 0) + 0.5))
+  if reste == 0 then return "0|T" .. PIECES[3][2] .. ":0:0:2:0|t" end
+  local morceaux = {}
+  for _, piece in ipairs(PIECES) do
+    local n = math.floor(reste / piece[1])
+    reste = reste % piece[1]
+    if n > 0 then morceaux[#morceaux + 1] = n .. "|T" .. piece[2] .. ":0:0:2:0|t" end
+  end
+  return table.concat(morceaux, " ")
+end
+
 -- How fast an item sells, as a coloured dot: green sells well, yellow slowly, red rarely (nothing if unknown).
 local PASTILLES = {[1] = "Red", [2] = "Yellow", [3] = "Green"}
 function ns.pastille(vitesse)
