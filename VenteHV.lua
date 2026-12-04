@@ -16,10 +16,10 @@ local T = FR and {
   titre = "Vente", poster = "Mettre en vente", passer = "Passer", passer_aide = "Objet suivant",
   marchand = "Marchand", marchand_aide = "Le vendre au prochain marchand", garder = "Garder", garder_aide = "Ne jamais le vendre",
   rien = "Rien de rentable à mettre en vente.", fin = "Fin de la liste.", recherche = "Recherche du prix à l'HV…",
-  sous = "%s sous l'HV (%s)", bradees = ", %d enchère(s) bradée(s) ignorée(s)", tres_chere = "HV très chère : 150 %% de la valeur",
+  sous = "%s sous la moins chère (%s)", bradees = ", %d bradée(s) ignorée(s)", tres_chere = "HV très chère : 150 %% de la valeur",
   sous_plancher = "toutes les enchères sous le plancher : la valeur", sans_concurrence = "aucune concurrence : la valeur",
   muette = "HV muette : la valeur", sans_prix = "|cffff6060aucun prix connu ni enchère : à mettre en vente à la main|r",
-  valeur = "valeur %s (%s)  ·  marchand %s", duree = "durée %d h (%s)  ·  dépôt %s", gain = "gain sur le marchand : %s%s|r",
+  duree = "%d h  ·  dépôt %s", gain = "%s+%s|r de plus qu'au marchand", scan_age = "ton scan, il y a %s", hv_live = "prix de l'HV en direct",
   risque = "|cffff6060Risqué : le dépôt est perdu si l'objet ne se vend pas.|r", ton_scan = "ton scan", site = "forevergold.dad",
   vite = "se vend très vite", bien = "se vend bien", lent = "se vend lentement", rare = "se vend rarement", inconnue = "vitesse inconnue",
   depot_cher = "dépôt de 24 h trop cher", main = "réglée à la main", poste = "%s x%d à %s l'unité.", echec = "échec de la mise en vente : %s",
@@ -30,10 +30,10 @@ local T = FR and {
   titre = "Selling", poster = "Post", passer = "Skip", passer_aide = "Next item",
   marchand = "Vendor", marchand_aide = "Sell it at the next vendor", garder = "Keep", garder_aide = "Never sell it",
   rien = "Nothing worth posting.", fin = "End of the list.", recherche = "Checking the AH price…",
-  sous = "%s under the AH (%s)", bradees = ", %d dumped auction(s) ignored", tres_chere = "AH very expensive: 150%% of value",
+  sous = "%s under the cheapest (%s)", bradees = ", %d dumped ignored", tres_chere = "AH very expensive: 150%% of value",
   sous_plancher = "every auction below the floor: value", sans_concurrence = "no competition: value",
   muette = "AH not answering: value", sans_prix = "|cffff6060no known price and no auction: post it by hand|r",
-  valeur = "value %s (%s)  ·  vendor %s", duree = "%dh duration (%s)  ·  deposit %s", gain = "gain over vendor: %s%s|r",
+  duree = "%dh  ·  deposit %s", gain = "%s+%s|r more than at a vendor", scan_age = "your scan, %s ago", hv_live = "live AH price",
   risque = "|cffff6060Risky: the deposit is lost if it doesn't sell.|r", ton_scan = "your scan", site = "forevergold.dad",
   vite = "sells very fast", bien = "sells well", lent = "sells slowly", rare = "rarely sells", inconnue = "unknown speed",
   depot_cher = "24h deposit too high", main = "set by hand", poste = "%s x%d at %s each.", echec = "posting failed: %s",
@@ -44,6 +44,9 @@ local T = FR and {
 
 local DUREES = {[2] = 1, [8] = 2, [24] = 3}       -- 2 h, 8 h, 24 h: game index for PostItem / PostCommodity
 local CUT = 0.05
+local FRAIS = 2 * 3600       -- the player's own scan younger than this is the AH price; older, the AH is asked live
+local ATTENTE_HV = 8         -- seconds to wait for the AH's answer (it's slow while the full scan runs), then...
+local ESSAIS = 2             -- ... ask again, up to this many times, before falling back on the known value
 local file, idx = {}, 0
 local courant          -- {bag, slot, link, id, commodity, price, source, duration}
 local recherche        -- the price search in progress
@@ -178,49 +181,97 @@ local function emplacementValide(e)
   return loc
 end
 
-local function chercherPrix(e)
-  local loc = emplacementValide(e)
-  if not loc then return end
-  local cle = e.commo and C_AuctionHouse.MakeItemKey(e.id) or C_AuctionHouse.GetItemKeyFromItem(loc)
-  recherche = {e = e, cle = cle}
-  local ok = pcall(C_AuctionHouse.SendSearchQuery, cle, {{sortOrder = Enum.AuctionHouseSortOrder.Price, reverseSort = false}}, true)
-  local r = recherche
-  C_Timer.After(ok and 3 or 0, function()
-    if recherche == r then
-      recherche = nil
-      e.prix, e.source = ns.fixerPrix(e, nil)
-      majPanneau()
+-- Commodity or not: asked again when the item is at hand (the status can be unknown while the item isn't loaded yet,
+-- and a commodity then searched as an item got no usable answer: "no known price" with 16,000 on sale, 04/12/2026).
+local function estCommodite(e, loc)
+  local statut = loc and C_AuctionHouse.GetItemCommodityStatus(loc)
+  if statut == Enum.ItemCommodityStatus.Commodity then e.commo = true
+  elseif statut == Enum.ItemCommodityStatus.Item then e.commo = false end
+  return e.commo
+end
+
+local function envoyer(r)
+  -- The AH throttles queries (busy with the full scan, for instance): wait until it's ready.
+  if C_AuctionHouse.IsThrottledMessageSystemReady and not C_AuctionHouse.IsThrottledMessageSystemReady() then
+    r.enAttente = true
+    return
+  end
+  r.enAttente = nil
+  pcall(C_AuctionHouse.SendSearchQuery, r.cle, {{sortOrder = Enum.AuctionHouseSortOrder.Price, reverseSort = false}}, true)
+end
+
+local function attendreReponse(r)
+  C_Timer.After(ATTENTE_HV, function()
+    if recherche ~= r or r.repondu then return end
+    if r.essais < ESSAIS then
+      r.essais = r.essais + 1
+      envoyer(r)
+      return attendreReponse(r)
     end
+    -- Still no answer: the known value (older scan or site). A late answer still replaces it.
+    r.e.prix, r.e.source = ns.fixerPrix(r.e, nil)
+    majPanneau()
   end)
 end
 
-ns.sur("COMMODITY_SEARCH_RESULTS_UPDATED", function(itemID)
-  if not recherche or not recherche.e.commo or recherche.e.id ~= itemID then return end
-  local e = recherche.e
+-- The price: the player's own scan if fresh (it IS what's at the AH), otherwise the AH right now.
+local function chercherPrix(e)
+  local loc = emplacementValide(e)
+  if not loc then return end
+  estCommodite(e, loc)
+  local v, _, source, quand, mini = ns.prix(e.id)
+  if source == "scan" and quand and GetServerTime() - quand < FRAIS then
+    local autres = {}
+    if mini and mini > 0 and mini < v then autres[1] = mini end
+    autres[#autres + 1] = v
+    e.prix, e.source = ns.fixerPrix(e, autres)
+    e.origine = ns.ICONE.scan .. " " .. T.scan_age:format(ns.depuis(quand))
+    return
+  end
+  e.origine = ns.ICONE.hv .. " " .. T.hv_live
+  local cle = e.commo and C_AuctionHouse.MakeItemKey(e.id) or C_AuctionHouse.GetItemKeyFromItem(loc)
+  local r = {e = e, cle = cle, essais = 1}
+  recherche = r
+  envoyer(r)
+  attendreReponse(r)
+end
+
+local function repondre(e, autres)
+  if recherche then recherche.repondu = true end
   recherche = nil
+  e.prix, e.source = ns.fixerPrix(e, autres)
+  majPanneau()
+end
+
+-- The answer is matched on the item only: a commodity can answer an item search and the other way round.
+ns.sur("COMMODITY_SEARCH_RESULTS_UPDATED", function(itemID)
+  if not recherche or recherche.e.id ~= itemID then return end
+  local e = recherche.e
+  e.commo = true
   local autres = {}
-  for i = 1, math.min(C_AuctionHouse.GetNumCommoditySearchResults(itemID), 50) do
+  for i = 1, math.min(C_AuctionHouse.GetNumCommoditySearchResults(itemID) or 0, 50) do
     local r = C_AuctionHouse.GetCommoditySearchResultInfo(itemID, i)
     if r and r.unitPrice and (r.numOwnerItems or 0) < (r.quantity or 0) then table.insert(autres, r.unitPrice) end
   end
-  e.prix, e.source = ns.fixerPrix(e, autres)
-  majPanneau()
+  repondre(e, autres)
 end)
 
 ns.sur("ITEM_SEARCH_RESULTS_UPDATED", function(cle)
-  if not recherche or recherche.e.commo or not cle or cle.itemID ~= recherche.e.id then return end
-  local e, k = recherche.e, recherche.cle
-  recherche = nil
+  if not recherche or not cle or cle.itemID ~= recherche.e.id then return end
+  local e = recherche.e
   local autres = {}
-  for i = 1, math.min(C_AuctionHouse.GetNumItemSearchResults(k), 50) do
-    local r = C_AuctionHouse.GetItemSearchResultInfo(k, i)
+  for i = 1, math.min(C_AuctionHouse.GetNumItemSearchResults(cle) or 0, 50) do
+    local r = C_AuctionHouse.GetItemSearchResultInfo(cle, i)
     if r and not r.containsOwnerItems and r.buyoutAmount and r.buyoutAmount > 0 then
       table.insert(autres, math.floor(r.buyoutAmount / math.max(1, r.quantity or 1)))
     end
   end
   table.sort(autres)
-  e.prix, e.source = ns.fixerPrix(e, autres)
-  majPanneau()
+  repondre(e, autres)
+end)
+
+ns.sur("AUCTION_HOUSE_THROTTLED_SYSTEM_READY", function()
+  if recherche and recherche.enAttente then envoyer(recherche) end
 end)
 
 local function allerA(n)
@@ -293,6 +344,7 @@ function ForeverGold_Poster()
   local e = courant
   local loc = emplacementValide(e)
   if not loc then allerA(idx) return end
+  estCommodite(e, loc)
   local n = C_AuctionHouse.GetAvailablePostCount and C_AuctionHouse.GetAvailablePostCount(loc) or 1
   if not n or n < 1 then n = 1 end
   local duree = DUREES[e.duree] or DUREES[24]
@@ -416,11 +468,14 @@ majPanneau = function()
   local depot, raisonDuree
   if loc then courant.duree, depot, raisonDuree = choisirDuree(courant, loc, n, gain) end
   panneau.prix:SetText(argent(courant.prix) .. (n > 1 and string.format("  |cffbcab8fx%d|r", n) or ""))
+  -- One idea per line, with an icon: where the price comes from, the value and vendor price, duration and deposit,
+  -- what it earns over a vendor.
   local lignes = {
-    courant.source,
-    p and T.valeur:format(argent(p.mv), p.source, argent(o and o.marchand or 0)) or nil,
-    courant.duree and T.duree:format(courant.duree, raisonDuree, argent(depot or 0)) or nil,
-    T.gain:format(gain > 0 and "|cff60ff60" or "|cffff6060", argent(math.max(0, gain))),
+    (courant.origine or "") .. "  |cff8a8a8a" .. (courant.source or "") .. "|r",
+    (p and (ns.ICONE.hv .. " " .. argent(p.mv) .. " " .. ns.pastille(p.liq) .. "     ") or "")
+      .. ns.ICONE.marchand .. " " .. argent(o and o.marchand or 0),
+    courant.duree and (ns.ICONE.duree .. " " .. T.duree:format(courant.duree, argent(depot or 0))) or nil,
+    gain > 0 and T.gain:format("|cff60ff60", argent(gain)) or nil,
   }
   if depot and depot > 0 and (depot >= gain * 0.5 or (p and p.liq == 1)) then table.insert(lignes, T.risque) end
   texteDetails(lignes)

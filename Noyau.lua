@@ -28,7 +28,7 @@ ns.T = FR and {
   scan_attente = "prochain scan possible dans %d min (le jeu n'en permet qu'un toutes les 15 min)",
   scan_rien = "le serveur n'a pas répondu au scan : il sera retenté à la prochaine ouverture.",
   marche_inconnu = "marché non reconnu : le scan est quand même gardé.",
-  ton_scan = "ton scan", src_scan = "ton scan, il y a %s", src_site = "forevergold.dad", le_moins_cher = "le moins cher %s",
+  ton_scan = "ton scan", src_site = "site",
   hv = "HV", marchand = "Marchand", vente = {[1] = "se vend rarement", [2] = "se vend lentement", [3] = "se vend bien"},
   p_attente = "Prochain scan dans %d min",
   p_jamais = "Aucun scan pour l'instant",
@@ -66,7 +66,7 @@ ns.T = FR and {
   scan_attente = "next scan possible in %d min (the game allows one every 15 min)",
   scan_rien = "the server did not answer the scan: it will be tried again next time.",
   marche_inconnu = "market not recognised: the scan is kept anyway.",
-  ton_scan = "your scan", src_scan = "your scan, %s ago", src_site = "forevergold.dad", le_moins_cher = "lowest %s",
+  ton_scan = "your scan", src_site = "site",
   hv = "AH", marchand = "Vendor", vente = {[1] = "rarely sells", [2] = "sells slowly", [3] = "sells well"},
   p_attente = "Next scan in %d min",
   p_jamais = "No scan yet",
@@ -87,6 +87,31 @@ ns.T = FR and {
 
 function ns.dire(texte)
   DEFAULT_CHAT_FRAME:AddMessage("|cffe6b85cForever Gold|r : " .. texte)
+end
+
+-- Icons shared by the tooltip and the selling panel: an addon is read at a glance, not like a book.
+local function icone(chemin, taille, rogner)
+  return "|T" .. chemin .. ":" .. (taille or 14) .. ":" .. (taille or 14) .. (rogner and ":0:0:64:64:5:59:5:59" or "") .. "|t"
+end
+ns.ICONE = {
+  hv = icone("Interface\\Minimap\\Tracking\\Auctioneer"),
+  marchand = icone("Interface\\GossipFrame\\VendorGossipIcon"),
+  duree = icone("Interface\\Icons\\INV_Misc_PocketWatch_01", 14, true),
+  scan = icone("Interface\\Icons\\INV_Misc_Spyglass_03", 12, true),
+  site = icone("Interface\\Icons\\INV_Misc_Note_01", 12, true),
+}
+-- How fast an item sells, as a coloured dot: green sells well, yellow slowly, red rarely (nothing if unknown).
+local PASTILLES = {[1] = "Red", [2] = "Yellow", [3] = "Green"}
+function ns.pastille(vitesse)
+  local couleur = PASTILLES[vitesse or 0]
+  return couleur and icone("Interface\\COMMON\\Indicator-" .. couleur, 12) or ""
+end
+-- "12 min", "3 h", "2 j"/"2 d" since a server time.
+function ns.depuis(t)
+  local s = math.max(0, GetServerTime() - (t or 0))
+  if s < 3600 then return math.max(1, math.floor(s / 60)) .. " min" end
+  if s < 86400 then return math.floor(s / 3600) .. " h" end
+  return math.floor(s / 86400) .. (FR and " j" or " d")
 end
 
 -- The character's market, as Forever Gold names it: "eu/rp/horde/faction", or ".../neutral" in Booty Bay,
@@ -154,7 +179,7 @@ ns.sur("ADDON_LOADED", function(nom)
   local db = ForeverGoldDB
   db.version = 1
   db.scans = db.scans or {}
-  db.marches = db.marches or {}      -- markets the player has played on: the installer only brings their prices
+  db.marches = db.marches or {}      -- markets the player has played on (the installer now brings every market)
   db.scansPar = db.scansPar or {}    -- time of the last full scan, per auction house ("server/faction")
   db.dernierScan = nil               -- before 0.2.1: a single wait for the whole account
   ns.db = db

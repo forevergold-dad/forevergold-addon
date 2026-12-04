@@ -7,33 +7,25 @@ local function argent(cuivre)
   return string.format("%dg %ds %dc", cuivre / 10000, (cuivre / 100) % 100, cuivre % 100)
 end
 
-local VITESSES = {[1] = "|cffff7f50", [2] = "|cffffd27a", [3] = "|cff7fe07f"}
-
-local function depuis(t)
-  local s = math.max(0, GetServerTime() - (t or 0))
-  if s < 3600 then return math.max(1, math.floor(s / 60)) .. " min" end
-  if s < 86400 then return math.floor(s / 3600) .. " h" end
-  return math.floor(s / 86400) .. " j"
-end
-
+-- Two lines, read at a glance (an addon must be visual, not a book):
+--   [AH icon] AH [speed dot] [scan icon] 12 min          1g 20s (12s)
+--   [vendor icon] Vendor                                  13c
+-- The dot: green sells well, yellow slowly, red rarely. The small icon and age: the player's own scan, or the site.
 function ns.lignesPrix(id, nombre)
   nombre = (nombre and nombre > 1) and nombre or 1
   local lignes = {}
-  local valeur, vitesse, source, quand, mini = ns.prix(id)
+  local valeur, vitesse, source, quand = ns.prix(id)
   if valeur and valeur > 0 then
-    local texte = argent(valeur * nombre) .. (nombre > 1 and ("  (" .. argent(valeur) .. ")") or "")
-    local vente = ns.T.vente[vitesse or 0]
-    lignes[#lignes + 1] = {ns.T.hv .. (vente and (" " .. VITESSES[vitesse] .. vente .. "|r") or ""), texte}
-    -- Where this price comes from: the player's last scan (and the cheapest seen), or the site.
-    local origine = source == "scan" and ns.T.src_scan:format(depuis(quand)) or ns.T.src_site
-    if source == "scan" and mini and mini < valeur then origine = origine .. " · " .. ns.T.le_moins_cher:format(argent(mini)) end
-    lignes[#lignes + 1] = {"|cff999999" .. origine .. "|r"}
+    local origine = source == "scan" and (ns.ICONE.scan .. " " .. ns.depuis(quand)) or (ns.ICONE.site .. " " .. ns.T.src_site)
+    local gauche = ns.ICONE.hv .. " " .. ns.T.hv .. " " .. ns.pastille(vitesse) .. "  |cff8a8a8a" .. origine .. "|r"
+    local droite = argent(valeur * nombre) .. (nombre > 1 and ("  |cff8a8a8a(" .. argent(valeur) .. ")|r") or "")
+    lignes[#lignes + 1] = {gauche, droite}
   end
   -- The Forever client no longer has a global GetItemInfo (moved to C_Item, as in modern WoW): in-game error on 03/12/2026.
   local infos = (C_Item and C_Item.GetItemInfo) or GetItemInfo
   local marchand = infos and select(11, infos(id))
   if marchand and marchand > 0 then
-    lignes[#lignes + 1] = {ns.T.marchand, argent(marchand * nombre)}
+    lignes[#lignes + 1] = {ns.ICONE.marchand .. " " .. ns.T.marchand, argent(marchand * nombre)}
   end
   return lignes
 end
@@ -44,8 +36,7 @@ local function ajouter(infobulle, id, nombre)
   local lignes = ns.lignesPrix(id, nombre)
   if #lignes == 0 then return end
   for _, l in ipairs(lignes) do
-    if l[2] then infobulle:AddDoubleLine("|cffe6b85c" .. l[1] .. "|r", l[2], 1, 1, 1, 1, 1, 1)
-    else infobulle:AddLine(l[1]) end
+    infobulle:AddDoubleLine(l[1], l[2], 0.9, 0.72, 0.36, 1, 1, 1)
   end
   infobulle:Show()
 end

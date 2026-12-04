@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.5
+- AH selling helper: uses your own scan's price when it's less than 2 hours old; otherwise asks the AH live, waits
+  while the AH is busy (during the full scan), asks again, and takes a late answer. Fixes "no known price" on items
+  with thousands on sale (commodities not recognised yet were searched the wrong way).
+- Tooltips redone: two short lines with icons (AH price with a coloured sell-speed dot and the age of the price,
+  vendor price).
+- Prices follow you when you walk into a neutral auction house.
+- The installer now downloads the prices of every market (EU and US, all realm types and factions, about 0.4 MB):
+  a new player sees prices in tooltips before their first scan, and so does an alt on another realm.
+- Near a neutral auction house (Booty Bay, Gadgetzan, Everlook), the site's prices for your faction are used.
+
 ## 0.4.4
 - When an update adds new files, the installer and the addon now tell you to restart the game: WoW only lists an
   addon's files at startup, so /reload can't load them ("Error loading ...VenteHV.lua").
