@@ -3,7 +3,7 @@
 ## Notes: Auction house prices for WoW Forever (forevergold.dad). Scans your auction house to keep prices fresh for everyone; never posts, buys or cancels.
 ## Notes-frFR: Prix de l'hôtel des ventes pour WoW Forever (forevergold.dad). Scanne votre hôtel des ventes pour garder les prix à jour pour tous ; ne poste, n'achète et n'annule jamais rien.
 ## Author: forevergold.dad
-## Version: 0.4.6
+## Version: 0.4.7
 ## SavedVariables: ForeverGoldDB
 ## X-Website: https://forevergold.dad/scan
 

@@ -29,7 +29,8 @@ ns.T = FR and {
   scan_rien = "le serveur n'a pas répondu au scan : il sera retenté à la prochaine ouverture.",
   marche_inconnu = "marché non reconnu : le scan est quand même gardé.",
   ton_scan = "ton scan", src_site = "site",
-  hv = "HV", marchand = "Marchand", vente = {[1] = "se vend rarement", [2] = "se vend lentement", [3] = "se vend bien"},
+  hv = "HV", marchand = "Marchand",
+  vente = {[0] = "Vitesse de vente inconnue", [1] = "Se vend rarement", [2] = "Se vend lentement", [3] = "Se vend vite"},
   p_attente = "Prochain scan dans %d min",
   p_jamais = "Aucun scan pour l'instant",
   p_dernier = "Dernier scan à %s · %s objets",
@@ -67,7 +68,8 @@ ns.T = FR and {
   scan_rien = "the server did not answer the scan: it will be tried again next time.",
   marche_inconnu = "market not recognised: the scan is kept anyway.",
   ton_scan = "your scan", src_site = "site",
-  hv = "AH", marchand = "Vendor", vente = {[1] = "rarely sells", [2] = "sells slowly", [3] = "sells well"},
+  hv = "AH", marchand = "Vendor",
+  vente = {[0] = "Unknown sell speed", [1] = "Rarely sells", [2] = "Sells slowly", [3] = "Sells fast"},
   p_attente = "Next scan in %d min",
   p_jamais = "No scan yet",
   p_dernier = "Last scan at %s · %s items",
@@ -116,11 +118,19 @@ function ns.argent(cuivre)
   return table.concat(morceaux, " ")
 end
 
--- How fast an item sells, as a coloured dot: green sells well, yellow slowly, red rarely (nothing if unknown).
-local PASTILLES = {[1] = "Red", [2] = "Yellow", [3] = "Green"}
-function ns.pastille(vitesse)
-  local couleur = PASTILLES[vitesse or 0]
-  return couleur and icone("Interface\\COMMON\\Indicator-" .. couleur, 12) or ""
+-- How fast an item sells at the AH, as three small bars of growing height, like Goldmind: 1 red bar rarely sells,
+-- 2 yellow slowly, 3 green fast; all grey when unknown. Drawn with a plain texture tinted in the |T escape.
+local BARRE = "Interface\\Buttons\\WHITE8X8"
+local TEINTES = {[1] = "230:90:70", [2] = "255:200:80", [3] = "110:220:110"}
+function ns.barres(vitesse)
+  local v = vitesse or 0
+  local morceaux = {}
+  for i = 1, 3 do
+    local haut = 4 + 3 * i                        -- 7, 10, 13 pixels, bottoms aligned
+    local teinte = i <= v and TEINTES[v] or "85:85:85"
+    morceaux[i] = string.format("|T%s:%d:3:0:%d:8:8:0:8:0:8:%s|t", BARRE, haut, -math.floor((13 - haut) / 2), teinte)
+  end
+  return table.concat(morceaux, " ")
 end
 -- "12 min", "3 h", "2 j"/"2 d" since a server time.
 function ns.depuis(t)

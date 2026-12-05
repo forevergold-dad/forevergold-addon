@@ -5,16 +5,18 @@ local ADDON, ns = ...
 local function argent(c) return ns.argent(c) end
 
 -- Two lines, read at a glance (an addon must be visual, not a book):
---   [AH icon] AH [speed dot] [scan icon] 12 min          1g 20s (12s)
+--   [AH icon] AH [speed bars] [scan icon] 12 min         1g 20s (12s)
 --   [vendor icon] Vendor                                  13c
--- The dot: green sells well, yellow slowly, red rarely. The small icon and age: the player's own scan, or the site.
+-- The bars: how fast it sells (Shift shows it in words). The small icon and age: the player's own scan, or the site.
 function ns.lignesPrix(id, nombre)
   nombre = (nombre and nombre > 1) and nombre or 1
   local lignes = {}
   local valeur, vitesse, source, quand = ns.prix(id)
   if valeur and valeur > 0 then
     local origine = source == "scan" and (ns.ICONE.scan .. " " .. ns.depuis(quand)) or (ns.ICONE.site .. " " .. ns.T.src_site)
-    local gauche = ns.ICONE.hv .. " " .. ns.T.hv .. " " .. ns.pastille(vitesse) .. "  |cff8a8a8a" .. origine .. "|r"
+    -- A tooltip can't be hovered (it follows the mouse): Shift shows what the bars mean.
+    local libelle = IsShiftKeyDown and IsShiftKeyDown() and (" |cffd0d0d0" .. ns.T.vente[vitesse or 0] .. "|r") or ""
+    local gauche = ns.ICONE.hv .. " " .. ns.T.hv .. "  " .. ns.barres(vitesse) .. libelle .. "  |cff8a8a8a" .. origine .. "|r"
     local droite = argent(valeur * nombre) .. (nombre > 1 and ("  |cff8a8a8a(" .. argent(valeur) .. ")|r") or "")
     lignes[#lignes + 1] = {gauche, droite}
   end

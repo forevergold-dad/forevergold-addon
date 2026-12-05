@@ -401,6 +401,19 @@ local function creerPanneau()
   p.prix = p:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
   p.prix:SetPoint("TOPLEFT", p.nom, "BOTTOMLEFT", 0, -4)
   p.prix:SetJustifyH("LEFT")
+  -- How fast it sells: the bars, and in words when hovered.
+  p.vitesse = CreateFrame("Frame", nil, p)
+  p.vitesse:SetSize(22, 16)
+  p.vitesse:SetPoint("TOPRIGHT", -12, -54)
+  p.vitesse.barres = p.vitesse:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+  p.vitesse.barres:SetPoint("RIGHT")
+  p.vitesse:EnableMouse(true)
+  p.vitesse:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:AddLine(ns.T.vente[self.niveau or 0], 1, 1, 1)
+    GameTooltip:Show()
+  end)
+  p.vitesse:SetScript("OnLeave", function() GameTooltip:Hide() end)
   p.details = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   p.details:SetPoint("TOPLEFT", p.icone, "BOTTOMLEFT", 0, -10)
   p.details:SetPoint("RIGHT", -12, 0)
@@ -440,6 +453,7 @@ majPanneau = function()
     panneau.icone:SetTexture("Interface\\Icons\\INV_Misc_Coin_02")
     panneau.nom:SetText(#file == 0 and T.rien or T.fin)
     panneau.prix:SetText("")
+    panneau.vitesse:Hide()
     texteDetails({})
     panneau.poster:Disable()
     panneau.garder:Disable()
@@ -453,6 +467,7 @@ majPanneau = function()
   panneau.marchand:Enable()
   if not courant.prix then
     panneau.prix:SetText("")
+    panneau.vitesse:Hide()
     texteDetails({T.recherche})
     panneau.poster:Disable()
     return
@@ -460,6 +475,9 @@ majPanneau = function()
   local loc = emplacementValide(courant)
   local n = loc and C_AuctionHouse.GetAvailablePostCount and C_AuctionHouse.GetAvailablePostCount(loc) or 1
   local p = valeur(courant.id)
+  panneau.vitesse.niveau = p and p.liq or 0
+  panneau.vitesse.barres:SetText(ns.barres(panneau.vitesse.niveau))
+  panneau.vitesse:Show()
   local gain = courant.prix * n * (1 - CUT) - (o and o.marchand or 0) * n
   local depot, raisonDuree
   if loc then courant.duree, depot, raisonDuree = choisirDuree(courant, loc, n, gain) end
@@ -468,7 +486,7 @@ majPanneau = function()
   -- what it earns over a vendor.
   local lignes = {
     (courant.origine or "") .. "  |cff8a8a8a" .. (courant.source or "") .. "|r",
-    (p and (ns.ICONE.hv .. " " .. argent(p.mv) .. " " .. ns.pastille(p.liq) .. "     ") or "")
+    (p and (ns.ICONE.hv .. " " .. argent(p.mv) .. "     ") or "")
       .. ns.ICONE.marchand .. " " .. argent(o and o.marchand or 0),
     courant.duree and (ns.ICONE.duree .. " " .. T.duree:format(courant.duree, argent(depot or 0))) or nil,
     gain > 0 and T.gain:format("|cff60ff60", argent(gain)) or nil,

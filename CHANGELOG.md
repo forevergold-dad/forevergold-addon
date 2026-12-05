@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.7
+- Sell speed shown as three small bars (green: sells fast, yellow: slowly, red: rarely, grey: unknown). Hover them in
+  the selling panel, or hold Shift on an item tooltip, to read it in words.
+
 ## 0.4.6
 - Prices show the game's gold, silver and copper coin icons instead of g/s/c letters, without empty parts.
 
